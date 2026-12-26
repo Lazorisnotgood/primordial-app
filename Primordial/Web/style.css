@@ -6,6 +6,7 @@
   --edge: rgba(150, 220, 235, 0.2);
   --gold: #ffcf5a;
   --paper: #fbf7ee;
+  --sheet: rgba(251, 247, 238, 0.94);
   --navy: #12304a;
   --teal: #1b8a72;
   --game: 'Baloo 2', system-ui, sans-serif;
@@ -904,8 +905,6 @@ h3,
 @media (orientation: landscape) {
   .overlay.labview {
     background: linear-gradient(270deg, rgba(7, 8, 30, 0.6), transparent 75%);
-    align-items: center;
-    justify-content: flex-end;
     padding-right: calc(3vw + var(--sar));
   }
   .labcard {
@@ -1228,14 +1227,18 @@ h3,
   align-items: center;
   justify-content: space-between;
   text-align: center;
-  padding: calc(7vh + var(--sat)) 18px calc(18px + var(--sab));
+  gap: 12px;
+  padding: calc(7vh + var(--sat)) 18px calc(10px + var(--sab));
   background: linear-gradient(
     180deg,
-    rgba(3, 20, 32, 0.62),
-    transparent 42%,
-    rgba(3, 14, 22, 0.9) 82%
+    rgba(3, 20, 32, 0.5),
+    transparent 34% 58%,
+    rgba(3, 14, 22, 0.78) 92%
   );
   overflow-y: auto;
+}
+#title .menu {
+  margin-top: auto;
 }
 #title h1 {
   font-size: clamp(3.3rem, 15vw, 7.4rem);
@@ -1249,65 +1252,163 @@ h3,
   font-family: var(--game);
   line-height: 1.2;
 }
+/* one big way on, everything else is quieter */
 .menu {
-  width: 100%;
-  max-width: 430px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 9px;
-  margin-top: 30px;
+  justify-items: center;
+  gap: 16px;
 }
-.menu .ok {
-  grid-column: 1/-1;
-  margin: 0;
-  width: 100%;
+.main {
+  position: relative;
+  width: 268px;
+  min-height: 72px;
+  padding: 11px 22px 10px;
+  border: 0;
+  border-radius: 99px;
+  background: linear-gradient(#1c8a71, #126653);
+  color: #fff;
+  font-family: var(--game);
+  line-height: 1.1;
+  transition: transform 0.12s;
 }
-.menu .quiet {
-  grid-column: 1/-1;
-  margin: 0 auto;
+.main:hover {
+  background: linear-gradient(#1f967b, #14705b);
+}
+.main:active {
+  transform: scale(0.97);
+}
+.main b {
+  display: block;
+  font: 800 1.7rem/1.05 var(--game);
+}
+.main small {
+  display: block;
+  margin-top: 1px;
+  font-size: 1rem;
+}
+/* the ring: one piece for each chapter */
+.ring {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 284px;
+  height: 88px;
+  margin: -44px 0 0 -142px;
+  pointer-events: none;
+}
+.ring rect {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.ring .done {
+  stroke: var(--gold);
+}
+.ring .now {
+  stroke: #8ff0dc;
+  animation: next 2.4s infinite ease-in-out;
+}
+@keyframes next {
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pills button {
+  min-height: 42px;
+  padding: 6px 17px 5px;
+  border: 1.5px solid rgba(214, 240, 248, 0.45);
+  border-radius: 99px;
+  background: rgba(4, 22, 34, 0.42);
+  font: 700 1.06rem/1 var(--game);
+}
+.pills button:hover {
+  background: rgba(26, 76, 96, 0.7);
+  border-color: #fff;
+}
+.tray {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.tray button {
+  width: 96px;
+  min-height: 54px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
   color: #d6ecf7;
+  font: 700 0.86rem/1.1 var(--game);
+}
+.tray button:hover {
+  background: rgba(150, 220, 235, 0.14);
+  color: #fff;
+}
+.tray i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 27px;
+  margin: 0 auto 2px;
+}
+.tray .new i::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px #06202e;
+}
+#title footer .quiet {
+  margin: 0 auto;
+  padding: 4px 8px;
+  min-height: 34px;
+  color: #b9d3df;
+  font-size: 0.92rem;
 }
 .addr {
   overflow-wrap: anywhere;
 }
-.tile {
-  background: var(--glass);
-  border: 1px solid var(--edge);
-  border-radius: 16px;
-  padding: 10px 4px;
-  font-size: 1rem;
-  font-weight: 700;
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  font-family: var(--game);
-}
-.tile:hover {
-  background: rgba(26, 76, 96, 0.85);
-}
-
 /* ---- cards ---- */
+/* A card never hides the cells: it is a sheet at the bottom, or a rail on the right of wide screens.
+   No blur behind it, because blurring a live 3D picture is slow on phones. */
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 9;
-  background: rgba(2, 12, 20, 0.62);
+  background: linear-gradient(0deg, rgba(2, 12, 20, 0.5), transparent 75%);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding: calc(12px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab))
-    calc(12px + var(--sal));
+  padding: calc(12px + var(--sat)) calc(6px + var(--sar)) calc(6px + var(--sab))
+    calc(6px + var(--sal));
+}
+.sheet #title,
+.sheet #bottom,
+.sheet #drawer {
+  opacity: 0;
+  visibility: hidden;
 }
 .card {
   position: relative;
-  background: var(--paper);
+  background: var(--sheet);
   color: var(--navy);
   border-radius: 26px;
-  max-width: 470px;
+  max-width: 560px;
   width: 100%;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
   animation: rise 0.4s cubic-bezier(0.2, 1.1, 0.4, 1);
-  max-height: 100%;
+  max-height: min(100%, max(62%, 400px));
   overflow-y: auto;
   padding: 22px 20px 20px;
   text-align: center;
@@ -1320,6 +1421,7 @@ h3,
 }
 .card.wide {
   max-width: 720px;
+  max-height: 76%;
   text-align: left;
 }
 .card h2,
@@ -1819,6 +1921,10 @@ kbd {
   }
 }
 @media (max-width: 380px) {
+  .pills button {
+    padding: 6px 12px 5px;
+    font-size: 1rem;
+  }
   .energy i {
     width: 13px;
   }
@@ -1833,9 +1939,6 @@ kbd {
   }
   .meters .panel {
     padding: 6px 8px;
-  }
-  .tile {
-    font-size: 0.9rem;
   }
   .card h2 {
     font-size: 1.8rem;
@@ -1961,16 +2064,6 @@ kbd {
   }
   .why .bot:only-child span {
     white-space: normal;
-  }
-  #title {
-    padding-top: calc(10px + var(--sat));
-  }
-  #title h1 {
-    font-size: 3.4rem;
-  }
-  .menu {
-    margin-top: 8px;
-    max-width: 640px;
   }
 }
 @media (max-height: 680px) and (max-width: 639px) {
@@ -2729,5 +2822,108 @@ kbd {
   .tell b,
   #zoom {
     animation: none;
+  }
+}
+
+/* ---- short beats, and the rest behind a tap ---- */
+.beat {
+  font: 700 1.16rem/1.3 var(--game);
+}
+.lore {
+  margin: 8px 0 0;
+  text-align: left;
+}
+.lore > summary {
+  display: inline-block;
+  min-height: 0;
+  padding: 7px 14px 6px;
+  border-radius: 99px;
+  background: #dfeefa;
+  color: #0f4f7a;
+  font: 700 1rem/1.1 var(--game);
+  list-style: none;
+}
+.lore > summary::-webkit-details-marker {
+  display: none;
+}
+.lore > summary::after {
+  content: ' +';
+  content: ' +' / '';
+}
+.lore[open] > summary::after {
+  content: ' \2212';
+  content: ' \2212' / '';
+}
+.card:not(.wide) .lore {
+  text-align: center;
+}
+.lore > div {
+  text-align: left;
+}
+.card:not(.labcard) > .pic:not(.dive) img {
+  aspect-ratio: 5/2;
+}
+@media (orientation: landscape) {
+  .overlay {
+    align-items: center;
+    justify-content: flex-end;
+    padding: calc(12px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab))
+      calc(12px + var(--sal));
+  }
+  .overlay:not(.labview) {
+    background: linear-gradient(270deg, rgba(2, 12, 20, 0.5), transparent 75%);
+  }
+  .card:not(.labcard) {
+    max-width: min(430px, 50vw);
+    max-height: 100%;
+  }
+  .card.wide:not(.labcard) {
+    max-width: min(560px, 56vw);
+  }
+  .sheet:not(.in-lab) #top {
+    right: var(--rail, 0);
+  }
+}
+/* small phones: the words matter more than the picture */
+@media (max-height: 600px) {
+  .card:not(.labcard) > .pic:not(.dive) img {
+    aspect-ratio: 4/1;
+  }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  .sheet #top {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+/* phones held sideways: the title and its menu on the left, the cells on the right */
+@media (max-height: 520px) and (min-width: 560px) {
+  #title {
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: calc(10px + var(--sat)) 18px calc(4px + var(--sab)) calc(20px + var(--sal));
+    background: linear-gradient(90deg, rgba(3, 14, 22, 0.72) 30%, transparent 62%);
+  }
+  #title > * {
+    width: min(350px, 48vw);
+  }
+  #title h1 {
+    font-size: 2.9rem;
+  }
+  #title .tag {
+    margin-top: 2px;
+    font-size: 1.05rem;
+  }
+  .menu {
+    gap: 12px;
+  }
+  #title footer {
+    margin-top: auto;
+  }
+  #title footer .quiet {
+    display: block;
+    min-height: 26px;
+    padding: 2px;
   }
 }

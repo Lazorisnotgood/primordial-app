@@ -335,7 +335,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     scene.add(sky, envGroup, actorGroup, fxGroup);
     LIFE.init();
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', () => resize());
     cv.addEventListener('webglcontextlost', (e) => e.preventDefault());
     // drag to look, tap to inspect, wheel or pinch to zoom
     const pts = new Map();
@@ -396,23 +396,41 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   }
   const clampZ = (z) => Math.max(0.55, Math.min(1.25, z));
   let pr = 1;
-  function resize() {
+  function resize(glide) {
     if (!renderer) return;
     const w = window.innerWidth,
       h = window.innerHeight;
-    renderer.setSize(w, h, false);
+    if (glide !== true) renderer.setSize(w, h, false);
+    aim = null;
     const aspect = w / h;
     camera.aspect = aspect;
     sky.material.uniforms.aspect.value = aspect;
     // keep the play area's width in view on tall phones; use a normal lens on wide screens
-    const vf =
-      aspect < 1.15
-        ? (2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / aspect) * 180) / Math.PI
-        : 44;
+    const free = (w - room.right) / h, // what a card on the right leaves over
+      vf =
+        free < 1.15 ? (2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / free) * 180) / Math.PI : 44;
     // shift and widen the picture so the action sits between the top and bottom panels
-    const topH = titleMode ? h * 0.3 : storyMode ? h * 0.06 : $('top').offsetHeight,
-      side = $('bottom').offsetTop <= 0 && !titleMode && !storyMode,
-      botH = titleMode ? h * 0.3 : storyMode ? h * 0.52 : side ? 0 : $('bottom').offsetHeight;
+    const card = room.right || room.bottom,
+      low = titleMode && !card && w > h && h <= 520, // sideways phones have the title menu on the left
+      topH = titleMode
+        ? card || low
+          ? h * 0.05
+          : h * 0.3
+        : storyMode
+          ? h * 0.06
+          : room.right || (room.bottom && h <= 620) // short screens hide the goal behind a card
+            ? h * (room.right ? 0.12 : 0.03)
+            : $('top').offsetHeight,
+      side = $('bottom').offsetTop <= 0 && !titleMode && !storyMode && !card,
+      botH = card
+        ? Math.min(room.bottom || h * 0.12, h - topH - 60)
+        : titleMode
+          ? h * (low ? 0.1 : 0.3)
+          : storyMode
+            ? h * 0.52
+            : side
+              ? 0
+              : $('bottom').offsetHeight;
     // in the lab the card sits low (or to the right on wide screens) and the phage gets the rest
     if (labMode) {
       const wide = w > h;
@@ -456,16 +474,38 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     const sideFit = side
       ? (2 * Math.atan(((6.6 / CAM.base.distanceTo(CAM.target)) * h) / (w * 0.45)) * 180) / Math.PI
       : 0;
-    camera.fov = Math.min(84, Math.max(38, vf, fit, sideFit));
     const centerY = topH + (h - topH - botH) / 2;
-    camera.setViewOffset(
+    aim = {
       w,
       h,
-      side ? Math.round(w * 0.27) : document.body.classList.contains('docked') ? 175 : 0,
-      Math.round(h / 2 - centerY),
-      w,
-      h,
-    );
+      fov: Math.min(84, Math.max(38, vf, fit, sideFit)),
+      x: room.right
+        ? room.right / 2
+        : side
+          ? w * 0.27
+          : low
+            ? -w * 0.23
+            : document.body.classList.contains('docked')
+              ? 175
+              : 0,
+      y: h / 2 - centerY,
+    };
+    if (!glide || !lens || calm) lens = { ...aim };
+    setLens();
+  }
+  // The part of the screen that a card covers. The camera glides to frame the cells in the rest.
+  const room = { right: 0, bottom: 0 };
+  let aim = null,
+    lens = null;
+  function cover(right, bottom) {
+    if (Math.abs(right - room.right) + Math.abs(bottom - room.bottom) < 2) return;
+    room.right = right;
+    room.bottom = bottom;
+    if (S) resize(true);
+  }
+  function setLens() {
+    camera.fov = lens.fov;
+    camera.setViewOffset(aim.w, aim.h, Math.round(lens.x), Math.round(lens.y), aim.w, aim.h);
     camera.updateProjectionMatrix();
   }
   function clearGroup(g) {
@@ -1980,6 +2020,14 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     );
     CAM.pitch = lerp(CAM.pitch, CAM.tPitch, 0.06);
     CAM.zoom = lerp(CAM.zoom, CAM.tZoom, 0.05);
+    if (
+      aim &&
+      Math.abs(aim.x - lens.x) + Math.abs(aim.y - lens.y) + Math.abs(aim.fov - lens.fov) > 0.2
+    ) {
+      const k = 1 - Math.exp(-dt / 110);
+      for (const q of ['fov', 'x', 'y']) lens[q] = lerp(lens[q], aim[q], k);
+      setLens();
+    }
     const off = CAM.base.clone().sub(CAM.target),
       r = off.length() * CAM.zoom,
       yaw = Math.atan2(off.x, off.z) + CAM.yaw,
@@ -2091,6 +2139,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     labPulse,
     sync,
     resize,
+    cover,
     stage,
     speak,
     zoom,

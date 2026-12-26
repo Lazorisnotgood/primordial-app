@@ -29,6 +29,7 @@
     rank: 0,
     lab: { found: {}, ok: {}, notes: {}, seen: {}, cs: {}, last: {}, figs: {} },
     talk: {}, // gossip already heard, and gene pictures already shown
+    news: {}, // sections with something the player hasn't opened yet: a dot on the title screen
     set: {
       music: 0.7,
       sfx: 0.8,
@@ -124,7 +125,7 @@
       now = AGENT.rank(AGENT.progress(ENG, D), had);
     if (now <= had) return null;
     D.rank = now;
-    save();
+    news('creds');
     const n = RANK_TEXT[AGENT.RANKS[now - 1].id];
     toast(emblem(now - 1, 46), 'Promoted: ' + n, 'See your badge in your credentials.', 'rankup');
     SND.sfx('rank');
@@ -141,6 +142,7 @@
     D.lab.found[k] = 1;
     save();
     if (first) {
+      news('guide');
       fullBook();
       checkRank();
     }
@@ -154,10 +156,14 @@
       k,
       mode.lab && mode.lab.ch === ci && mode.lab.c != null ? mode.lab.c : logged(k)[0] || 0,
     );
+  const news = (k) => {
+    D.news[k] = 1;
+    save();
+  };
   function logNote(k) {
     if (D.lab.notes[k]) return;
     D.lab.notes[k] = 1;
-    save();
+    news('creds');
     toast(iconSVG('book', 24, '#ffcf5a'), 'Field note logged', NOTES[k][0]);
     fullBook();
   }
@@ -193,6 +199,7 @@
     void p.offsetWidth;
     p.style.animation = '';
     $('ov').classList.remove('hidden');
+    document.body.classList.add('sheet');
     p.scrollTop = 0;
     hideInspect();
     p.focus({ preventScroll: true });
@@ -203,9 +210,30 @@
   }
   function hide() {
     $('ov').classList.add('hidden');
+    document.body.classList.remove('sheet');
+    W.cover(0, 0);
     closer = null;
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
+  // A card is a sheet at the bottom, or a rail on the right of wide screens. The camera frames the cells in the rest.
+  const wideView = () => innerWidth > innerHeight;
+  function makeRoom() {
+    if ($('ov').classList.contains('hidden')) return;
+    const r = $('pop').getBoundingClientRect();
+    if (wideView()) {
+      W.cover(innerWidth - r.left, 0);
+      document.body.style.setProperty('--rail', innerWidth - r.left + 'px');
+    } else W.cover(0, innerHeight - r.top);
+  }
+  if (window.ResizeObserver) new ResizeObserver(makeRoom).observe($('pop'));
+  // One or two lines, and the rest for whoever taps.
+  function beat(html, more = '', label = 'Read more') {
+    const cut = html.match(/^.{25,}?[.!?](?:<\/b>)?(?= )/),
+      rest = (cut ? `<p>${html.slice(cut[0].length)}</p>` : '') + more;
+    return `<p class="beat">${cut ? cut[0] : html}</p>${rest ? lore(label, rest) : ''}`;
+  }
+  const lore = (label, html) =>
+    `<details class="lore"><summary>${label}</summary><div>${html}</div></details>`;
   function closeCard() {
     if (closer) {
       const c = closer;
@@ -420,6 +448,21 @@
     mode.type === 'daily'
       ? ''
       : `<div class="rumor"><small>The rumor was:</small><q>${CHAPTERS[i].rumor}</q><p><b>${CHAPTERS[i].verdict}</b> ${CHAPTERS[i].truth}</p></div>`;
+
+  // What the chapter was about: the verdict on the rumor in one line, the science behind a tap.
+  // The advice about antibiotics is never hidden.
+  function science(i) {
+    const k = CH[i].key,
+      fact = `<div class="fact"><h3>In real life</h3>${STORY[k].fact}</div>`,
+      open = k === 'today';
+    return (
+      (mode.type === 'daily'
+        ? ''
+        : `<p class="beat">“${CHAPTERS[i].rumor}” <b>${CHAPTERS[i].verdict}</b></p>`) +
+      (open ? fact : '') +
+      lore('The science behind it', verdict(i) + (open ? '' : fact))
+    );
+  }
 
   // ---------- gossip during the simulation ----------
   // Now and then one cell comments on what just happened. Never two at once, never two turns in a row, never over the panels.
@@ -1038,7 +1081,7 @@
     SND.sfx('event');
     haptic('heavy');
     show(
-      `${banner('', 'event_' + S.eventKey) || `<div class="hero" style="background:#c2582c">${iconSVG(e.icon, 46, '#fff')}</div>`}<h2>${e.title}</h2>${TWISTS[S.eventKey] ? says('murmur', TWISTS[S.eventKey], 'inset') : ''}<p>${e.text}</p><div class="choices">${['a', 'b'].map((k) => `<button class="choice" data-c="${k}"><b>${e[k].label}</b><span>${chap(e[k].note)}</span></button>`).join('')}</div>`,
+      `${banner('', 'event_' + S.eventKey) || `<div class="hero" style="background:#c2582c">${iconSVG(e.icon, 46, '#fff')}</div>`}<h2>${e.title}</h2><p>${e.text}</p><div class="choices">${['a', 'b'].map((k) => `<button class="choice" data-c="${k}"><b>${e[k].label}</b><span>${chap(e[k].note)}</span></button>`).join('')}</div>${TWISTS[S.eventKey] ? says('murmur', TWISTS[S.eventKey], 'inset') : ''}`,
     );
     document.querySelectorAll('[data-c]').forEach(
       (b) =>
@@ -1055,7 +1098,7 @@
           if (r.rep.gained.length) SND.sfx('gene');
           if (r.rep.deaths.length) SND.sfx('death', r.rep.deaths.length);
           show(
-            `<h2>${e[b.dataset.c].label}</h2><p>${r.text}</p><div class="fact"><h3>In real life</h3>${e.learn}</div><button class="ok" id="go">Carry on</button>`,
+            `<h2>${e[b.dataset.c].label}</h2><p>${r.text}</p>${lore('In real life', `<p>${e.learn}</p>`)}<button class="ok" id="go">Carry on</button>`,
           );
           on('go', () => {
             hide();
@@ -1379,7 +1422,7 @@
           ? `<p class="fromlab">${iconSVG('flask', 18, '#7a4fd0')}<span>${theCase(c.key).link}</span></p>`
           : '';
     show(
-      `${moves ? '' : banner(`ch${i + 1}_open`, `ch${i + 1}_danger`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(ERA_ICON[c.key], 48, '#fff')}</div>`}<div class="sub">${n}, ${c.era.charAt(0).toLowerCase() + c.era.slice(1)}</div><h2>${c.title}</h2><p>${T(STORY[c.key].intro)}</p>${T(lb)}<div class="goalbox">${iconSVG('target', 24, '#8a5d00')}<span>${T(STORY[c.key].goal)}. End with at least <b>${c.win} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</b> that have it.${c.hosts ? '' : " Broken cells don't count."}</span></div>${moves || needRow(c)}<button class="ok" id="go">Start</button>`,
+      `${moves ? '' : banner(`ch${i + 1}_open`, `ch${i + 1}_danger`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(ERA_ICON[c.key], 48, '#fff')}</div>`}<div class="sub">${n}, ${c.era.charAt(0).toLowerCase() + c.era.slice(1)}</div><h2>${c.title}</h2>${T(beat(STORY[c.key].intro, lb))}<div class="goalbox">${iconSVG('target', 24, '#8a5d00')}<span>${T(STORY[c.key].goal)}. End with at least <b>${c.win} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</b> that have it.${c.hosts ? '' : " Broken cells don't count."}</span></div>${moves || needRow(c)}<button class="ok" id="go">Start</button>`,
     );
     on('go', hide);
   }
@@ -1389,12 +1432,14 @@
       b = D.best[c.key] || { stars: 0, score: 0 };
     r.isBest = r.score > b.score;
     D.best[c.key] = { stars: Math.max(b.stars, r.stars), score: Math.max(b.score, r.score) };
+    const had = D.genes.length;
     if (!D.genes.includes(c.need)) D.genes.push(c.need);
     S.cells.forEach((x) =>
       x.g.forEach((g) => {
         if (!D.genes.includes(g)) D.genes.push(g);
       }),
     );
+    if (D.genes.length > had) news('guide');
     save();
     return r;
   }
@@ -1428,7 +1473,7 @@
           ? mode.ribbon.length === 3
           : true;
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${r.score} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${promo}${verdict(ci)}<div class="fact"><h3>In real life</h3>${st.fact}</div><button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${r.score} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${promo}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
@@ -1504,7 +1549,7 @@
     const k = haveCount(),
       easier = losses >= 2 && S.diff !== 'easy' && S.diff !== 'first';
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_loss`) || `<div class="hero" style="background:#7a8791">${iconSVG('dead', 46, '#fff')}</div>`}<h2>Your lineage died out</h2><p>${T(st.lose)}${k ? ` You had ${k} and needed ${c.win}.` : ''}</p><div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(st.tip)}</span></div>${verdict(ci)}<div class="fact"><h3>In real life</h3>Almost every species that ever lived has died out. Everything alive today comes from the few that made it.</div><button class="ok red" id="rt">Try this chapter again</button>${easier ? '<button class="quiet" id="ez">Try again on Explorer (easier)</button>' : ''}<button class="quiet" id="rp">What happened?</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_loss`) || `<div class="hero" style="background:#7a8791">${iconSVG('dead', 46, '#fff')}</div>`}<h2>Your lineage died out</h2><p>${T(st.lose)}${k ? ` You had ${k} and needed ${c.win}.` : ''}</p><div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(st.tip)}</span></div>${lore('In real life', `<p>Almost every species that ever lived has died out. Everything alive today comes from the few that made it.</p>${verdict(ci)}`)}<button class="ok red" id="rt">Try this chapter again</button>${easier ? '<button class="quiet" id="ez">Try again on Explorer (easier)</button>' : ''}<button class="quiet" id="rp">What happened?</button>`,
     );
     const html = $('pop').innerHTML,
       wire = () => {
@@ -1875,6 +1920,13 @@
     ],
   };
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  function seen(k) {
+    if (!D.news[k]) return;
+    delete D.news[k];
+    save();
+    const b = document.querySelector(`.tray [data-news="${k}"]`);
+    if (b) b.classList.remove('new');
+  }
   const entry = (ic, col, h, p, sub) =>
     `<div class="entry"><div class="coin ${col ? '' : 'off'}" style="background:${col}">${iconSVG(ic, 25, '#fff')}</div><div><h3>${h}</h3>${sub ? `<div class="sub">${sub}</div>` : ''}<p>${p}</p></div></div>`;
   // Choosing a tab draws the card again. Keep the row where it was and the focus on the chosen tab.
@@ -1886,6 +1938,7 @@
     document.querySelector(`[data-tab="${b.dataset.tab}"]`).focus({ preventScroll: true });
   }
   function guide(tab = 'play', back) {
+    seen('guide');
     show(
       `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
         .map(
@@ -1947,6 +2000,7 @@
     awards: ['Awards', () => trophyList()],
   };
   function profile(tab = 'ranks', back) {
+    seen('creds');
     show(
       `<h2>Researcher credentials</h2><div class="tabs" role="tablist">${Object.entries(PAGES)
         .map(
@@ -2164,6 +2218,9 @@
         }),
     );
   }
+  // One piece of the ring around the main button for every chapter of the story.
+  const ring = (done) =>
+    `<svg class="ring" viewBox="0 0 284 88" aria-hidden="true">${CH.map((_, i) => `<rect class="${i < done ? 'done' : i === done ? 'now' : ''}" x="3" y="3" width="278" height="82" rx="41" pathLength="800" stroke-dasharray="84 716" stroke-dashoffset="${-i * 100 - 8}"/>`).join('')}</svg>`;
   function title() {
     timers++;
     busy = false;
@@ -2195,9 +2252,12 @@
     SND.setTension(0.1);
     const r = D.run;
     $('title').classList.remove('hidden');
+    const pill = (id, t) => `<button id="${id}">${t}</button>`,
+      small = (id, ic, t, k) =>
+        `<button id="${id}" ${k ? `data-news="${k}"` : ''} class="${k && D.news[k] ? 'new' : ''}"><i>${ic}</i>${t}${k && D.news[k] ? '<span class="sr">, something new</span>' : ''}</button>`;
     $('title').innerHTML =
-      `<header><h1 class="logo" data-word="Primordial">Primordial</h1><p class="tag">Guide a family of cells through 4 billion years of evolution.</p></header><nav class="menu">${r ? `<button class="ok" id="tc">Continue<small>${CH[r.ch].title}, ${DIFF[r.diff].name}</small></button>` : ''}
-   <button class="${r ? 'tile' : 'ok'}" id="tn">${r ? iconSVG('play', 22, '#fff') + 'New story' : 'Play<small>No biology needed</small>'}</button><button class="tile" id="td">${iconSVG('cal', 22, '#fff')}Daily</button><button class="tile" id="te">${iconSVG('lineage', 22, '#fff')}Chapters</button><button class="tile" id="tg">${iconSVG('book', 22, '#fff')}Field guide</button><button class="tile" id="tt">${D.rank ? emblem(D.rank - 1, 24) : iconSVG('trophy', 22, '#fff')}Credentials</button><button class="tile" id="ts">${iconSVG('sound', 22, '#fff')}Settings</button>${r ? '' : `<button class="tile" id="tf">${iconSVG('target', 22, '#fff')}Difficulty</button>`}${inApp ? '' : '<button class="quiet" id="tj">Free and open source. Help build it</button>'}</nav>`;
+      `<header><h1 class="logo" data-word="Primordial">Primordial</h1><p class="tag">Guide a family of cells through 4 billion years of evolution.</p></header><nav class="menu" aria-label="Play"><button class="main" id="${r ? 'tc' : 'tn'}">${ring(r ? (r.ribbon || []).length : 0)}<b>${r ? 'Continue' : 'Play'}</b><small>${r ? `Chapter ${r.ch + 1}: ${CH[r.ch].title}<span class="sr">, ${(r.ribbon || []).length} of ${CH.length} chapters done</span>` : 'No biology needed'}</small></button><div class="pills">${r ? pill('tn', 'New story') : ''}${pill('td', 'Daily')}${pill('te', 'Chapters')}${r ? '' : pill('tf', 'Difficulty')}</div></nav>
+   <footer><nav class="tray" aria-label="More">${small('tg', iconSVG('book', 24, '#fff'), 'Field guide', 'guide')}${small('tt', D.rank ? emblem(D.rank - 1, 26) : iconSVG('trophy', 24, '#fff'), 'Credentials', 'creds')}${small('ts', iconSVG('sound', 24, '#fff'), 'Settings')}</nav>${inApp ? '' : '<button class="quiet" id="tj">Free and open source. Help build it</button>'}</footer>`;
     on('tc', () => {
       mode = {
         type: 'story',
