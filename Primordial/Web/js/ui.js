@@ -31,6 +31,15 @@
     talk: {}, // gossip already heard, and gene pictures already shown
     publications: [], // papers in Primordial Science, see journal.js
     author: '', // the name on them, typed by the player and never sent anywhere
+    // how it all adds up, see meta.js
+    labStreak: 0,
+    bestStreak: 0,
+    lastDaily: '',
+    fragToday: 0,
+    assayFragments: 0,
+    slips: 0,
+    credit: null,
+    place: 0,
     news: {}, // sections with something the player hasn't opened yet: a dot on the title screen
     set: {
       music: 0.7,
@@ -54,11 +63,15 @@
     }
   } catch (e) {}
   JOURNAL.clean(D);
+  META.clean(ENG, D);
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(D));
     } catch (e) {}
   };
+
+  // a rank earned before this version, or before the journal, is simply there
+  D.place = META.place(META.impact(ENG, D, Object.keys(NOTES)), D.place);
 
   let S = null,
     ci = 0,
@@ -132,11 +145,39 @@
     D.rank = now;
     news('creds');
     const n = RANK_TEXT[AGENT.RANKS[now - 1].id];
-    toast(emblem(now - 1, 46), 'Promoted: ' + n, 'See your badge in your credentials.', 'rankup');
+    toast(emblem(now - 1, 46), 'New badge: ' + n, 'You find it in your credentials.', 'rankup');
     SND.sfx('rank');
     haptic('rank');
     return now;
   }
+  // ---------- impact factor, academic rank and what comes next ----------
+  const impact = () => META.impact(ENG, D, Object.keys(NOTES));
+  function climb() {
+    const now = META.place(impact(), D.place);
+    if (now <= D.place) return;
+    D.place = now;
+    news('creds');
+    toast(
+      iconSVG('trophy', 26, '#ffcf5a'),
+      'You are now: ' + META.LADDER[now].name,
+      `Impact factor ${impact().toFixed(1)}`,
+      'rankup',
+    );
+    SND.sfx('rank');
+    haptic('rank');
+  }
+  // the nearest thing to unlock, at the end of every run
+  function nextUp() {
+    const n = META.next(D, impact());
+    if (!n) return '';
+    const part = n.have / n.need,
+      say =
+        n.kind === 'rank'
+          ? `Impact factor ${n.have.toFixed(1)} of ${n.need}`
+          : `${n.have} of ${n.need} assay fragments`;
+    return `<div class="nextup"><b>${part >= 0.8 ? 'Almost there: ' : 'Next: '}${n.kind === 'rank' ? n.name : `special issue ${n.n + 1}`}</b><i role="img" aria-label="${say}"><u style="width:${Math.round(part * 100)}%"></u></i><small aria-hidden="true">${say}</small></div>`;
+  }
+  const perks = () => D.genes.filter((g) => ENG.PERKS[g]);
   function fullBook() {
     if (CH.every((c) => D.lab.found[c.key]) && Object.keys(NOTES).every((k) => D.lab.notes[k]))
       award('notes');
@@ -1146,6 +1187,7 @@
       diff: rookie ? 'first' : mode.diff || D.set.diff,
       noEvents: rookie,
       lab,
+      perks: daily || rookie ? [] : perks(),
     });
     remember();
     if (rookie) {
@@ -1459,10 +1501,16 @@
         if (!D.genes.includes(g)) D.genes.push(g);
       }),
     );
-    if (D.genes.length > had) news('guide');
+    r.fresh = D.genes.slice(had);
+    if (r.fresh.length) news('guide');
     save();
     return r;
   }
+  // a gene that just joined the field guide, and the boost it brings
+  const found = (g) =>
+    ENG.PERKS[g]
+      ? `<div class="found">${geneBadge(g, 38)}<span><b>New in your field guide: ${GENES[g].name}</b><small>From now on: ${ENG.PERKS[g].text.toLowerCase()}</small></span></div>`
+      : '';
   function eraWin() {
     const c = CH[ci],
       r = record(),
@@ -1484,8 +1532,9 @@
     if (!c.hosts && r.k >= 20 && r.k === S.cells.length) award('fixed');
     const up = checkRank(),
       promo = up
-        ? `<div class="promo">${emblem(up - 1, 64)}<span><small>You have been promoted</small><b>${RANK_TEXT[AGENT.RANKS[up - 1].id]}</b></span></div>`
+        ? `<div class="promo">${emblem(up - 1, 64)}<span><small>New badge</small><b>${RANK_TEXT[AGENT.RANKS[up - 1].id]}</b></span></div>`
         : '';
+    const paper = publishWin(r);
     const last =
       mode.type === 'story'
         ? ci === CH.length - 1
@@ -1493,11 +1542,10 @@
           ? mode.ribbon.length === 3
           : true;
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${r.score} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${promo}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${r.score} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
-    const paper = publishWin(r);
     const next = () => {
       if (paper) return review(paper, onward);
       onward();
@@ -1574,7 +1622,7 @@
     const k = haveCount(),
       easier = losses >= 2 && S.diff !== 'easy' && S.diff !== 'first';
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_loss`) || `<div class="hero" style="background:#7a8791">${iconSVG('dead', 46, '#fff')}</div>`}<h2>Your lineage died out</h2><p>${T(st.lose)}${k ? ` You had ${k} and needed ${c.win}.` : ''}</p><div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(st.tip)}</span></div>${lore('In real life', `<p>Almost every species that ever lived has died out. Everything alive today comes from the few that made it.</p>${verdict(ci)}`)}<button class="ok red" id="rt">Try this chapter again</button>${easier ? '<button class="quiet" id="ez">Try again on Explorer (easier)</button>' : ''}<button class="quiet" id="rp">What happened?</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_loss`) || `<div class="hero" style="background:#7a8791">${iconSVG('dead', 46, '#fff')}</div>`}<h2>Your lineage died out</h2><p>${T(st.lose)}${k ? ` You had ${k} and needed ${c.win}.` : ''}</p><div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(st.tip)}</span></div>${lore('In real life', `<p>Almost every species that ever lived has died out. Everything alive today comes from the few that made it.</p>${verdict(ci)}`)}${nextUp()}<button class="ok red" id="rt">Try this chapter again</button>${easier ? '<button class="quiet" id="ez">Try again on Explorer (easier)</button>' : ''}<button class="quiet" id="rp">What happened?</button>`,
     );
     const html = $('pop').innerHTML,
       wire = () => {
@@ -1618,8 +1666,8 @@
     save();
     const p = AGENT.progress(ENG, D),
       nx = needs(p);
-    show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}${D.rank ? `<div class="promo">${emblem(D.rank - 1, 64)}<span><small>You are now a</small><b>${RANK_TEXT[AGENT.RANKS[D.rank - 1].id]}</b></span></div>` : ''}<div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${mode.score} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
-  <p>You never picked a single gene. Each one came from a <b>random mistake</b> or from <b>sharing</b>, and nature decided which cells lived.</p><div class="fact"><h3>That is evolution</h3>Phages, first cells, plants and hospital germs all follow the same rule. You learned it from the smallest of them, and used it to help a patient.</div>${nx ? `<p class="sub">Next rank: ${nx}</p>` : ''}
+    show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}<div class="promo">${D.rank ? emblem(D.rank - 1, 64) : ''}<span><small>Impact factor ${impact().toFixed(1)}</small><b>${META.LADDER[D.place].name}</b></span></div><div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${mode.score} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
+  <p>You never picked a single gene. Each one came from a <b>random mistake</b> or from <b>sharing</b>, and nature decided which cells lived.</p><div class="fact"><h3>That is evolution</h3>Phages, first cells, plants and hospital germs all follow the same rule. You learned it from the smallest of them, and used it to help a patient.</div>${nextUp()}${nx ? `<p class="sub">Next badge: ${nx}</p>` : ''}
   ${mode.traits.length ? `<p class="sub">Your branch: ${mode.traits.map((t) => TRAITS[t].name).join(', ')}</p>` : ''}<button class="ok" id="hm">Back to the start</button><button class="quiet" id="pf">Open my credentials</button><button class="quiet" id="sh">Copy my result</button>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`);
     on('jn', () => {
       title();
@@ -1632,7 +1680,7 @@
     on('hm', title);
     on('sh', () =>
       copy(
-        `Primordial: I solved 4 billion years of evolution with phages${D.rank ? ' and became ' + RANK_TEXT[AGENT.RANKS[D.rank - 1].id] : ''}. ${mode.score} points, ${total}/${CH.length * 3} stars on ${DIFF[mode.diff].name}.` +
+        `Primordial: I solved 4 billion years of evolution with phages and became ${/^[AEIOU]/.test(META.LADDER[D.place].name) ? 'an' : 'a'} ${META.LADDER[D.place].name}. ${mode.score} points, ${total}/${CH.length * 3} stars on ${DIFF[mode.diff].name}.` +
           link(),
       ),
     );
@@ -1683,7 +1731,7 @@
       plan = ENG.dailyPlan(date),
       b = D.daily && D.daily.date === date ? D.daily : null;
     show(
-      `${banner('', 'daily') || `<div class="hero" style="background:#24597d">${iconSVG('cal', 46, '#fff')}</div>`}<h2>Daily challenge</h2><p>Three chapters, one life. Everyone who plays today gets the same chapters, traits and luck.</p><div class="dna">${plan.eras.map((i) => `<span class="sub">${geneBadge(CH[i].need, 34)}<br>${CH[i].title}</span>`).join('')}</div><div class="fact"><h3>Today's branch</h3>${plan.traits.map((t) => `<b>${TRAITS[t].name}:</b> ${chap(TRAITS[t].up.toLowerCase())}, but ${chap(TRAITS[t].down.toLowerCase())}.`).join('<br>')}</div>${b ? `<p>Your best today: <b>${b.score} points</b></p>` : ''}<button class="ok" id="go">${b ? 'Play again' : 'Play'}</button>`,
+      `${banner('', 'daily') || `<div class="hero" style="background:#24597d">${iconSVG('cal', 46, '#fff')}</div>`}<h2>Daily challenge</h2><p>Three chapters, one life. Everyone who plays today gets the same chapters, traits and luck.</p><div class="dna">${plan.eras.map((i) => `<span class="sub">${geneBadge(CH[i].need, 34)}<br>${CH[i].title}</span>`).join('')}</div><div class="fact"><h3>Today's branch</h3>${plan.traits.map((t) => `<b>${TRAITS[t].name}:</b> ${chap(TRAITS[t].up.toLowerCase())}, but ${chap(TRAITS[t].down.toLowerCase())}.`).join('<br>')}</div>${b ? `<p>Your best today: <b>${b.score} points</b></p>` : ''}<p class="sub">Every chapter you survive earns an assay fragment, up to 3 a day. Fragments open special issues of <i>Primordial Science</i>.${META.streak(D, date) ? ` Your streak: ${plural(META.streak(D, date), 'day')}.` : ''}</p><button class="ok" id="go">${b ? 'Play again' : 'Play'}</button>`,
       { close() {} },
     );
     on('go', () => {
@@ -1706,7 +1754,10 @@
       best = mode.score > old;
     if (!won) mode.score += ENG.result(S).score;
     if (mode.score > old) D.daily = { date: mode.date, score: mode.score };
+    const earned = META.daily(D, mode.date, mode.ribbon.length);
+    earned.opened.forEach(openIssue);
     save();
+    climb();
     if (won) award('daily');
     const marks = mode.plan.eras
       .map((e, i) =>
@@ -1714,15 +1765,30 @@
       )
       .join(' | ');
     show(
-      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${mode.score} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p>${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button><button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
+      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${mode.score} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p><div class="tally"><span><b>${D.labStreak}</b>${D.labStreak === 1 ? 'day' : 'days'} in a row</span><span><b>+${earned.gain}</b>${earned.gain === 1 ? 'fragment' : 'fragments'}</span></div>${earned.opened.length ? `<div class="goalbox">${iconSVG('book', 24, '#8a5d00')}<span>Your fragments opened a special issue: <b>${PAPERS.issues[earned.opened[0]].title}</b> <button class="ba" id="is">Read it</button></span></div>` : nextUp()}${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button><button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
     );
-    on('sh', () =>
-      copy(`Primordial daily ${mode.date}\n${marks}\n${mode.score} points` + link('?daily')),
-    );
-    on('ag', () => {
-      title();
-      dailyIntro();
-    });
+    const share = () =>
+        copy(`Primordial daily ${mode.date}\n${marks}\n${mode.score} points` + link('?daily')),
+      again = () => {
+        title();
+        dailyIntro();
+      };
+    const back = $('pop').innerHTML;
+    const wire = () => {
+      on('sh', share);
+      on('ag', again);
+      on('hm', title);
+      on('is', () =>
+        onePaper(
+          D.publications.find((p) => p.kind === 'issue' && p.ch === earned.opened[0]),
+          () => {
+            show(back);
+            wire();
+          },
+        ),
+      );
+    };
+    wire();
     on('hm', title);
   }
 
@@ -1899,7 +1965,7 @@
     genes: [
       'Genes',
       () =>
-        `<p class="sub">You have found ${Object.keys(GENES).filter((g) => D.genes.includes(g)).length} of ${Object.keys(GENES).length}.</p>` +
+        `<p class="sub">You have found ${Object.keys(GENES).filter((g) => D.genes.includes(g)).length} of ${Object.keys(GENES).length}. Every gene gives you a small boost in later runs, except in the daily, where everyone starts equal.</p>` +
         Object.keys(GENES)
           .map((g) => {
             const f = D.genes.includes(g);
@@ -1908,7 +1974,7 @@
               f ? GCOL[g] : null,
               f ? cap(GENES[g].name) : 'Not found yet',
               f
-                ? `Stands for: ${GENES[g].real}.${PIC(`gene_${g}_a`) && PIC(`gene_${g}_b`) ? ` <button class="ba" data-ba="${g}">Before and after</button>` : ''}`
+                ? `${ENG.PERKS[g] ? `<b class="boost">Boost: ${ENG.PERKS[g].text}</b>` : ''}Stands for: ${GENES[g].real}.${PIC(`gene_${g}_a`) && PIC(`gene_${g}_b`) ? ` <button class="ba" data-ba="${g}">Before and after</button>` : ''}`
                 : 'Keep playing to discover this one.',
             );
           })
@@ -1997,6 +2063,22 @@
     entry('lock', null, 'Not discovered yet', `Chapter ${CH.indexOf(c) + 1}: ${CASE[c.key].era}.`);
   // ---------- researcher credentials: badges, notebook, awards ----------
   const PAGES = {
+    place: [
+      'Rank',
+      () => {
+        const f = impact(),
+          up = META.LADDER[D.place + 1],
+          papers = D.publications.length,
+          cited = D.publications.reduce((a, p) => a + p.citations, 0),
+          row = (n, v) => `<div><b>${v}</b><span>${n}</span></div>`;
+        return `<div class="promo big">${iconSVG('trophy', 62, '#ffcf5a')}<span><small>Your academic rank</small><b>${META.LADDER[D.place].name}</b></span></div>
+    <div class="tiles">${row('Impact factor', f.toFixed(1))}${row(papers === 1 ? 'paper' : 'papers', papers)}${row(cited === 1 ? 'citation' : 'citations', cited)}${row('of the field guide', pct(META.guide(ENG, D, Object.keys(NOTES))))}${row('days in a row', META.streak(D, today()))}${row(D.assayFragments === 1 ? 'assay fragment' : 'assay fragments', D.assayFragments)}</div>
+    ${up ? `<div class="fact"><h3>Next: ${up.name}</h3><div class="goalrow"><span>Impact factor</span><b>${Math.min(f, up.at).toFixed(1)} of ${up.at}</b><i><u style="width:${Math.min(1, f / up.at) * 100}%"></u></i></div></div>` : '<div class="fact"><h3>You reached the top</h3>There is no higher rank. Try Extinction, or teach someone else.</div>'}
+    <h3>What counts</h3><p>A chapter you win brings a paper, and so does a hypothesis that holds up. Papers earn citations when a later win builds on them. The field guide and your longest daily streak count too. You never lose a rank.</p>
+    <ol class="ladder">${META.LADDER.map((r, i) => `<li class="${i <= D.place ? 'got' : ''}"><b>${r.name}</b><small>${i <= D.place ? 'Reached' : `Impact factor ${r.at}`}</small></li>`).join('')}</ol>`;
+      },
+    ],
+    papers: ['Papers', () => paperList()],
     ranks: [
       'Badges',
       () => {
@@ -2004,9 +2086,9 @@
           nx = AGENT.RANKS[D.rank],
           meter = (n, h, t) =>
             `<div class="goalrow"><span>${n}</span><b>${Math.min(h, t)} of ${t}</b><i><u style="width:${Math.min(1, h / t) * 100}%"></u></i></div>`;
-        return `<div class="promo big">${emblem(Math.max(0, D.rank - 1), 86, D.rank > 0)}<span><small>${D.rank ? 'Your rank' : 'No rank yet'}</small><b>${D.rank ? RANK_TEXT[AGENT.RANKS[D.rank - 1].id] : 'New to the lab'}</b></span></div>
-    ${nx ? `<div class="fact"><h3>Next: ${RANK_TEXT[nx.id]}</h3>${meter('Chapters solved', p.done, nx.done)}${nx.supported ? meter('Hypotheses supported', p.supported, nx.supported) : ''}${nx.three ? meter('Eras with 3 stars', p.three, nx.three) : ''}<small class="src">An era is solved when you have won it and logged its phage discovery.</small></div>` : '<div class="fact"><h3>You reached the top</h3>There is no higher rank. Try Extinction, or teach someone else.</div>'}
-    <div class="ranks">${AGENT.RANKS.map((r, i) => `<div class="${i < D.rank ? 'got' : ''} ${i === D.rank ? 'next' : ''}">${emblem(i, 58, i < D.rank)}<b>${RANK_TEXT[r.id]}</b><small>${i < D.rank ? 'Earned' : `Solve ${plural(r.done, 'era')}${r.supported ? `, ${r.supported} supported hypotheses, one 3-star era` : ''}`}</small></div>`).join('')}</div>`;
+        return `<div class="promo big">${emblem(Math.max(0, D.rank - 1), 86, D.rank > 0)}<span><small>${D.rank ? 'Your badge' : 'No badge yet'}</small><b>${D.rank ? RANK_TEXT[AGENT.RANKS[D.rank - 1].id] : 'New to the lab'}</b></span></div>
+    ${nx ? `<div class="fact"><h3>Next: ${RANK_TEXT[nx.id]}</h3>${meter('Chapters solved', p.done, nx.done)}${nx.supported ? meter('Hypotheses supported', p.supported, nx.supported) : ''}${nx.three ? meter('Chapters with 3 stars', p.three, nx.three) : ''}<small class="src">A chapter is solved when you have won it and logged its phage discovery.</small></div>` : '<div class="fact"><h3>You reached the top</h3>This is the highest badge. Try Extinction, or teach someone else.</div>'}
+    <div class="ranks">${AGENT.RANKS.map((r, i) => `<div class="${i < D.rank ? 'got' : ''} ${i === D.rank ? 'next' : ''}">${emblem(i, 58, i < D.rank)}<b>${RANK_TEXT[r.id]}</b><small>${i < D.rank ? 'Earned' : `Solve ${plural(r.done, 'chapter')}${r.supported ? `, ${r.supported} supported hypotheses, one 3-star chapter` : ''}`}</small></div>`).join('')}</div>`;
       },
     ],
     book: [
@@ -2022,10 +2104,9 @@
           )
           .join('')}`,
     ],
-    papers: ['Papers', () => paperList()],
     awards: ['Awards', () => trophyList()],
   };
-  function profile(tab = 'ranks', back) {
+  function profile(tab = 'place', back) {
     seen('creds');
     show(
       `<h2>Researcher credentials</h2><div class="tabs" role="tablist">${Object.entries(PAGES)
@@ -2047,8 +2128,10 @@
   }
   // ---------- Primordial Science, the journal ----------
   // JOURNAL holds the rules, this part shows them. A new paper goes through peer review once, right after it was earned.
-  const paperColor = (p) => GCOL[p.gene] || '#1b8a72';
-  const coverOf = (p) => JOURNAL.cover(p, D.author, paperColor(p));
+  const issueOf = (p) => p.kind === 'issue' && PAPERS.issues.find((q) => q.key === p.trait);
+  const paperColor = (p) => GCOL[p.gene] || (issueOf(p) || {}).color || '#1b8a72';
+  const signed = (p) => (issueOf(p) ? 'The editors of Primordial Science' : D.author);
+  const coverOf = (p) => JOURNAL.cover(p, signed(p), paperColor(p));
   function publishWin(r) {
     const c = CH[ci],
       x = {
@@ -2079,6 +2162,7 @@
       );
     if (fresh || cited.length) news('creds');
     save();
+    climb();
     return fresh;
   }
   function publishLab(i, c, L) {
@@ -2097,7 +2181,21 @@
       });
     if (p) news('creds');
     save();
+    climb();
     return p;
+  }
+  function openIssue(i) {
+    const q = PAPERS.issues[i];
+    JOURNAL.publish(D, PAPERS, {
+      kind: 'issue',
+      id: 'issue' + (i + 1),
+      ch: i,
+      trait: q.key,
+      title: q.title,
+      note: q.note,
+      date: today(),
+    });
+    news('creds');
   }
   // Under review, a remark from Reviewer 2, the stamp. About two and a half seconds, and a tap skips to the end.
   function review(p, done, lab) {
@@ -2167,7 +2265,7 @@
         ? `<label class="sign">Name on your papers<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="${JOURNAL.name(D.author).replace(/["&]/g, (c) => `&#${c.charCodeAt(0)};`)}" placeholder="${JOURNAL.NOBODY}"><small>It stays on this device.</small></label><div class="papers">${l
             .map(
               (p, i) =>
-                `<article><button class="paper" data-p="${i}" aria-label="Open ${p.title.replace(/"/g, '')}">${coverOf(p)}</button><div><b>${p.title}</b><small>${JOURNAL.doi(p)}</small><small>${p.citations ? `Cited ${p.citations === 1 ? 'once' : p.citations + ' times'}` : 'Not cited yet'}</small></div></article>`,
+                `<article><button class="paper" data-p="${i}" aria-label="Open ${p.title.replace(/"/g, '')}">${coverOf(p)}</button><div><b>${p.title}</b><small>${JOURNAL.doi(p)}</small><small>${p.kind === 'issue' ? 'Special issue' : p.citations ? `Cited ${p.citations === 1 ? 'once' : p.citations + ' times'}` : 'Not cited yet'}</small></div></article>`,
             )
             .reverse()
             .join('')}</div>`
@@ -2192,10 +2290,10 @@
         }),
     );
   }
-  function onePaper(p) {
-    const back = () => profile('papers');
+  function onePaper(p, back = () => profile('papers')) {
+    const q = issueOf(p);
     show(
-      `<div class="review" data-step="3"><div class="paper">${coverOf(p)}</div></div><div class="after">${shareRow()}</div>`,
+      `<div class="single"><div class="paper">${coverOf(p)}</div></div>${q ? `<h2>${q.title}</h2><p>${q.text}</p><small class="src">${q.src}</small>` : ''}<div class="after">${shareRow()}</div>`,
       { close: back },
     );
     wireShare($('pop'), p, () => {});
@@ -2332,7 +2430,7 @@
       calm = wipe.textContent;
     wipe.onclick = () => {
       if (!sure) {
-        wipe.textContent = 'Tap again to erase stars, ranks, your notebook and your saved story';
+        wipe.textContent = 'Tap again to erase your ranks, papers, notebook and saved story';
         // stand down after five seconds, so a stray tap later can't erase anything
         sure = setTimeout(() => {
           sure = 0;
@@ -2344,6 +2442,7 @@
       const keep = D.set;
       D = blank();
       D.set = keep;
+      META.clean(ENG, D);
       save();
       title();
     };
@@ -2483,7 +2582,11 @@
     demo.gen = 0;
     demo.over = null;
     S = demo;
-    W.buildEra(demo, { title: true });
+    const mine = D.publications.filter((p) => GCOL[p.gene]).pop();
+    W.buildEra(demo, {
+      title: true,
+      honor: mine && { place: D.place, color: GCOL[mine.gene] },
+    });
     SND.era('title');
     SND.setTension(0.1);
     const r = D.run;
@@ -2492,7 +2595,7 @@
       small = (id, ic, t, k) =>
         `<button id="${id}" ${k ? `data-news="${k}"` : ''} class="${k && D.news[k] ? 'new' : ''}"><i>${ic}</i>${t}${k && D.news[k] ? '<span class="sr">, something new</span>' : ''}</button>`;
     $('title').innerHTML =
-      `<header><h1 class="logo" data-word="Primordial">Primordial</h1><p class="tag">Guide a family of cells through 4 billion years of evolution.</p></header><nav class="menu" aria-label="Play"><button class="main" id="${r ? 'tc' : 'tn'}">${ring(r ? (r.ribbon || []).length : 0)}<b>${r ? 'Continue' : 'Play'}</b><small>${r ? `Chapter ${r.ch + 1}: ${CH[r.ch].title}<span class="sr">, ${(r.ribbon || []).length} of ${CH.length} chapters done</span>` : 'No biology needed'}</small></button><div class="pills">${r ? pill('tn', 'New story') : ''}${pill('td', 'Daily')}${pill('te', 'Chapters')}${r ? '' : pill('tf', 'Difficulty')}</div></nav>
+      `<header><h1 class="logo" data-word="Primordial">Primordial</h1><p class="tag">Guide a family of cells through 4 billion years of evolution.</p></header><nav class="menu" aria-label="Play"><button class="main" id="${r ? 'tc' : 'tn'}">${ring(r ? (r.ribbon || []).length : 0)}<b>${r ? 'Continue' : 'Play'}</b><small>${r ? `Chapter ${r.ch + 1}: ${CH[r.ch].title}<span class="sr">, ${(r.ribbon || []).length} of ${CH.length} chapters done</span>` : 'No biology needed'}</small></button><div class="pills">${r ? pill('tn', 'New story') : ''}${pill('td', `Daily${META.streak(D, today()) ? `<em><span class="sr">, your streak: </span>${META.streak(D, today())}</em>` : ''}`)}${pill('te', 'Chapters')}${r ? '' : pill('tf', 'Difficulty')}</div></nav>
    <footer><nav class="tray" aria-label="More">${small('tg', iconSVG('book', 24, '#fff'), 'Field guide', 'guide')}${small('tt', D.rank ? emblem(D.rank - 1, 26) : iconSVG('trophy', 24, '#fff'), 'Credentials', 'creds')}${small('ts', iconSVG('sound', 24, '#fff'), 'Settings')}</nav>${inApp ? '' : '<button class="quiet" id="tj">Free and open source. Help build it</button>'}</footer>`;
     on('tc', () => {
       mode = {

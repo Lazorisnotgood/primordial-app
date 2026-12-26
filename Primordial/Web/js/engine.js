@@ -254,6 +254,21 @@
     },
   };
 
+  // Every gene in the field guide gives later runs a small push. Off in the daily, where everyone gets the same start,
+  // and in the first game. Without perks the rules are exactly what they were.
+  const PERKS = {
+    tool: { gain: 1.02, text: 'Lucky mistakes are 2% more likely' },
+    shield: { kill: 0.98, text: 'Nature is 2% less deadly' },
+    half: { gain: 1.02, text: 'Lucky mistakes are 2% more likely' },
+    nif: { share: 1.02, text: 'Sharing works 2% more often' },
+    oxy: { kill: 0.98, text: 'Nature is 2% less deadly' },
+    pump: { startE: 1, text: 'Start with 1 extra energy' },
+    glue: { cap: 1, text: 'Room for 1 more cell' },
+    sig: { share: 1.02, text: 'Sharing works 2% more often' },
+    pal: { kill: 0.98, text: 'Nature is 2% less deadly' },
+    res: { kill: 0.98, text: 'Nature is 2% less deadly' },
+  };
+
   // first is only for a player's first game. Food runs out fast, so the lucky cells soon have room to grow,
   // few copies break, and Mutate nearly always finds the gene.
   const DIFF = {
@@ -361,6 +376,14 @@
       cap += 10;
       harm *= 1.2;
     }
+    for (const k of S.perks) {
+      const p = PERKS[k] || {};
+      gain *= p.gain || 1;
+      share *= p.share || 1;
+      kill *= p.kill || 1;
+      startE += p.startE || 0;
+      cap += p.cap || 0;
+    }
     if (S.immune) harm = 0;
     let mutGain = gain * 4 * (d.mut || 1); // before the lab edge: the soup edge is about ordinary copying
     if (S.lab) {
@@ -404,6 +427,7 @@
       diff: opt.diff || 'normal',
       immune: false,
       lab: opt.lab || null,
+      perks: opt.perks || [],
       energy: 0,
       hist: [],
       stats: { born: 0, broke: 0, gained: 0, got: 0, virus: 0, died: 0, faded: 0, acts: {} },
@@ -940,6 +964,7 @@
     GENES,
     CH,
     TRAITS,
+    PERKS,
     DIFF,
     COST,
     EDGES,

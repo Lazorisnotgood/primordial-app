@@ -57,7 +57,7 @@
   function publish(D, W, x) {
     if (D.publications.some((p) => same(p, x))) return null;
     const p = {
-      id: runId(x.ch, x.kind, x.key, x.trait || '', x.run),
+      id: x.id || runId(x.ch, x.kind, x.key, x.trait || '', x.run),
       kind: x.kind,
       ch: x.ch,
       gene: x.gene,
@@ -66,7 +66,7 @@
       date: x.date,
       citations: 0,
     };
-    for (const k of ['n', 'k', 'gens', 'stars', 'tree', 'bars', 'after'])
+    for (const k of ['n', 'k', 'gens', 'stars', 'tree', 'bars', 'after', 'note', 'bold'])
       if (x[k] != null) p[k] = x[k];
     D.publications.push(p);
     return p;
@@ -77,6 +77,7 @@
     const hit = D.publications.filter(
       (p) =>
         p !== fresh &&
+        p.kind !== 'issue' &&
         (p.kind === 'lab'
           ? p.ch === x.ch
           : p.trait
@@ -194,6 +195,46 @@
       })
       .join('');
   }
+  // Special issues have a drawing of their own, made of the numbers in the text.
+  const ART = {
+    // cultures of bacteria: the earlier the lucky cell, the bigger the jackpot
+    jackpot: (col, top, high) =>
+      [1, 0, 2, 0, 24, 1]
+        .map((n, i) => {
+          const x = X + 44 + i * 87,
+            y = top + high * 0.62;
+          let s = `<rect x="${x - 34}" y="${top + 10}" width="68" height="${high * 0.72}" rx="34" fill="none" stroke="#111" stroke-width="4"/>`;
+          for (let k = 0; k < 27; k++)
+            s += `<circle cx="${x - 16 + (k % 3) * 16}" cy="${y - Math.floor(k / 3) * 17}" r="6" fill="${k < n ? col : '#d8d8d8'}"/>`;
+          return s;
+        })
+        .join(''),
+    // 250 dots, a million viruses each
+    sea: (col, top, high) =>
+      Array.from({ length: 250 }, (_, i) => {
+        const a = i * 2.39996,
+          r = Math.sqrt((i + 0.5) / 250) * high * 0.5;
+        return `<circle cx="${(WIDE / 2 + r * 1.35 * Math.cos(a)).toFixed(1)}" cy="${(top + high / 2 + r * Math.sin(a)).toFixed(1)}" r="5" fill="${i % 9 ? '#111' : col}"/>`;
+      }).join(''),
+    // 48,502 letters and 735,000 letters, as rings
+    giants(col, top, high) {
+      const R = high * 0.44,
+        r = (R * 48502) / 735000,
+        y = top + high / 2;
+      return `<circle cx="${WIDE - X - R - 8}" cy="${y}" r="${R.toFixed(1)}" fill="none" stroke="${col}" stroke-width="9"/><circle cx="${X + 52}" cy="${y}" r="${r.toFixed(1)}" fill="none" stroke="#111" stroke-width="9"/>${text(X + 52, y + 50, 16, 'Lambda', BOLD + ' text-anchor="middle"')}${text(WIDE - X - R - 8, y + 6, 20, 'The largest one', BOLD + ' text-anchor="middle"')}`;
+    },
+    rescue(col, top, high) {
+      const y = top + high / 2,
+        x = WIDE / 2;
+      let s = `<rect x="${x - 88}" y="${y - 36}" width="176" height="72" rx="36" fill="${col}"/>`;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 - Math.PI / 2,
+          turn = Math.round((a * 180) / Math.PI + 90);
+        s += `<g transform="translate(${(x + Math.cos(a) * 205).toFixed(1)} ${(y + Math.sin(a) * high * 0.4).toFixed(1)}) rotate(${turn})"><path d="M0 -30L16 -20V-2L0 8L-16 -2V-20Z" fill="#111"/><path d="M0 8V30M0 30L-14 20L-20 38M0 30L14 20L20 38" fill="none" stroke="#111" stroke-width="4"/></g>`;
+      }
+      return s;
+    },
+  };
   function cover(p, who, col) {
     const size = p.title.length > 74 ? 30 : 34,
       lines = wrap(p.title, size, WIDE - 2 * X - 6).slice(0, 4),
@@ -202,10 +243,12 @@
       high = base - size - top - 34,
       note = p.tree
         ? `${p.k} of ${p.n} cells carry the gene after ${p.gens} turns`
-        : p.after
-          ? `Repeats an experiment by ${p.after}`
-          : '';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDE} ${HIGH}" width="${WIDE}" height="${HIGH}" role="img" aria-label="${esc(`Cover of Primordial Science, an imaginary journal. ${p.title}. By ${who || NOBODY}.`)}"><rect width="${WIDE}" height="${HIGH}" fill="#fff"/><rect width="${WIDE}" height="14" fill="${col}"/>${text(X, 46, 15, `Chapter ${p.ch + 1}`, BOLD)}${text(WIDE - X, 46, 15, p.date, END)}${text(X - 3, 112, 67, 'Primordial', 'font-weight="700" letter-spacing="-3"')}${text(WIDE - X, 112, 41, 'Science', `fill="${'#111'}" ${END} letter-spacing="-1"`)}<rect x="${X}" y="130" width="${WIDE - 2 * X}" height="5" fill="#111"/>${text(X, 156, 15, p.kind === 'lab' ? 'Replication report' : p.kind === 'issue' ? 'Special issue' : 'Feature article', BOLD)}${p.tree ? treeArt(p, col, top, high) : p.bars ? barArt(p, col, top, high) : p.art || ''}${lines.map((l, i) => text(X, base + i * (size + 5), size, l, BOLD)).join('')}${text(X, 702, 21, who || NOBODY)}<rect x="${X}" y="722" width="${WIDE - 2 * X}" height="2" fill="#111"/>${text(X, 745, 14, note)}${text(WIDE - X, 745, 14, doi(p), END)}${text(X, 772, 13, 'An imaginary journal from the game Primordial. Not a real publication.', 'fill="#444"')}</svg>`;
+        : p.note
+          ? p.note
+          : p.after
+            ? `Repeats an experiment by ${p.after}`
+            : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDE} ${HIGH}" width="${WIDE}" height="${HIGH}" role="img" aria-label="${esc(`Cover of Primordial Science, an imaginary journal. ${p.title}. By ${who || NOBODY}.`)}"><rect width="${WIDE}" height="${HIGH}" fill="#fff"/><rect width="${WIDE}" height="14" fill="${col}"/>${text(X, 46, 15, p.kind === 'issue' ? `Number ${p.ch + 1}` : `Chapter ${p.ch + 1}`, BOLD)}${text(WIDE - X, 46, 15, p.date, END)}${text(X - 3, 112, 67, 'Primordial', 'font-weight="700" letter-spacing="-3"')}${text(WIDE - X, 112, 41, 'Science', `fill="${'#111'}" ${END} letter-spacing="-1"`)}<rect x="${X}" y="130" width="${WIDE - 2 * X}" height="5" fill="#111"/>${text(X, 156, 15, p.kind === 'lab' ? 'Replication report' : p.kind === 'issue' ? 'Special issue' : 'Feature article', BOLD)}${p.tree ? treeArt(p, col, top, high) : p.bars ? barArt(p, col, top, high) : ART[p.trait] ? ART[p.trait](col, top, high) : ''}${lines.map((l, i) => text(X, base + i * (size + 5), size, l, BOLD)).join('')}${text(X, 702, 21, who || NOBODY)}<rect x="${X}" y="722" width="${WIDE - 2 * X}" height="2" fill="#111"/>${text(X, 745, 14, note)}${text(WIDE - X, 745, 14, doi(p), END)}${text(X, 772, 13, 'An imaginary journal from the game Primordial. Not a real publication.', 'fill="#444"')}</svg>`;
   }
 
   const api = { NOBODY, clean, name, hash, runId, doi, title, publish, cite, family, wrap, cover };

@@ -1458,6 +1458,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     S = state;
     eraToken++;
     titleMode = !!o.title;
+    honor = (titleMode && o.honor) || null;
     storyMode = !!o.story;
     labMode = false;
     labRig = null;
@@ -1486,6 +1487,12 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     ENV[key]();
     backdrop(S.ch);
     star = { id: null, tag: null };
+    // the title screen remembers: the higher the rank, the more light in the water
+    motes =
+      honor && honor.place
+        ? particles(honor.place * 16, [-7, 7, 0.4, 8, -3, 3], '#ffd98a', 0.34, 0.8)
+        : null;
+    if (motes) envGroup.add(motes);
     if (!titleMode) {
       star.tag = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -1560,7 +1567,9 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     });
   }
   // One cell carries a name, so there is always somebody to look out for. When it dies, a relative takes the name over.
-  let star = null;
+  let star = null,
+    honor = null, // what the player has reached: { place, color of the gene in the latest paper }
+    motes = null;
   const starName = () => (S.ch > 5 ? 'Grudge' : 'Pip');
   function pickStar() {
     if (S.cells.some((x) => x.id === star.id)) return;
@@ -1853,6 +1862,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       clump = CH[S.ch].clump,
       live = [];
     envStep(t, lvl);
+    if (motes) drift(motes, 0.0035, t);
     if (shake > 0) {
       shake *= 0.92;
       if (shake < 0.02) shake = 0;
@@ -2108,7 +2118,9 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
                 : sp.half
                   ? 'half'
                   : null,
-          lit: sp.has && !flat && GCOL[c.need],
+          lit: honor
+            ? sp.id % 5 <= honor.place && honor.color // 1 to 4 cells in 5 carry the light
+            : sp.has && !flat && GCOL[c.need],
           calm,
         },
         t,
