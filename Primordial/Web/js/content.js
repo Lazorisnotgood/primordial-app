@@ -1665,3 +1665,45 @@ const TROPHIES = {
   curious: ['Microscope', 'Inspect 10 cells'],
   observer: ['Sharp eye', 'Study every label in 3 figures'],
 };
+// The words of the journal. Titles are put together in journal.js.
+const PAPERS = {
+  topics: {
+    soup: { gene: 'a food-maker gene', crisis: 'the end of free food' },
+    swap: { gene: 'a heat-shield gene', crisis: 'a boiling sea' },
+    nitro: { gene: 'a nitrogen-grabber gene', crisis: 'the nitrogen famine' },
+    oxygen: { gene: 'an oxygen-armor gene', crisis: 'the oxygen crisis' },
+    merger: { gene: 'a power-sharing gene', crisis: 'the great merger' },
+    together: { gene: 'a cell-glue gene', crisis: 'a sea of hunters' },
+    land: { gene: 'a sun-shield gene', crisis: 'the move onto land' },
+    today: { gene: 'an antibiotic-resistance gene', crisis: 'three doses of antibiotics' },
+  },
+  who: {
+    none: 'one family of cells',
+    careful: 'careful copiers',
+    risky: 'risky copiers',
+    battery: 'cells with big batteries',
+    grabber: 'gene grabbers',
+    memory: 'cells with virus memory',
+    coat: 'cells with tough coats',
+    twins: 'fast dividers',
+    hardy: 'a hardy line of cells',
+    crowd: 'cells that live close together',
+  },
+  // Reviewer 2 has read everything and is never quite happy
+  notes: {
+    soup: 'The authors are single cells. Unusual, but the data are fine.',
+    swap: 'The authors took a gene from a neighbor. They did say thank you.',
+    nitro: 'Two lucky mistakes in a row? I counted them twice. Fine.',
+    oxygen: 'Please add more oxygen. No, wait. Please do not.',
+    merger: 'One author now lives inside another author. We updated the address.',
+    together: 'I asked to meet the authors one by one. They refused to let go.',
+    land: 'The plants say they had no help. The DNA says otherwise.',
+    today: 'Excellent work. I am now worried.',
+  },
+  lab: [
+    'I would have done it differently. It would not have worked.',
+    'Somebody did this first, and it still works. That is the whole point.',
+    'Nice bars. I measured them with a ruler.',
+    'I hoped to find a mistake. I found a good control instead.',
+  ],
+};

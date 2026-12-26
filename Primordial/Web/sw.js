@@ -14,6 +14,7 @@ const CORE = [
   'js/music.js',
   'js/audio.js',
   'js/content.js',
+  'js/journal.js',
   'js/chapters.js',
   'js/first.js',
   'js/motion.js',

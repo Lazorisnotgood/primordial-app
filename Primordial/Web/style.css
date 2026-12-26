@@ -2825,6 +2825,158 @@ kbd {
   }
 }
 
+/* ---- Primordial Science ---- */
+.review {
+  display: grid;
+  grid-template-columns: 142px 1fr;
+  gap: 16px;
+  align-items: center;
+  text-align: left;
+}
+.review .paper {
+  position: relative;
+  border: 1.5px solid #12304a;
+}
+.paper svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.review h2 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+.review .status {
+  display: inline-block;
+  margin: 8px 0;
+  padding: 3px 12px 2px;
+  border-radius: 99px;
+  background: #e6e1d3;
+  font: 800 1rem/1.3 var(--game);
+}
+.review[data-step='2'] .status,
+.review[data-step='3'] .status {
+  background: #13694f;
+  color: #fff;
+}
+.review blockquote {
+  margin: 0;
+  font: 700 1.1rem/1.25 var(--game);
+}
+.review blockquote small {
+  display: block;
+  color: #4d6779;
+  font-size: 0.9rem;
+}
+.review blockquote,
+.stamp {
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    transform 0.28s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.review blockquote {
+  transform: translateY(8px);
+}
+.review:not([data-step='0']) blockquote {
+  opacity: 1;
+  transform: none;
+}
+.stamp {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  padding: 3px 9px 1px;
+  border: 4px solid #c22f2f;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #c22f2f;
+  font:
+    800 1.35rem/1.1 Helvetica,
+    Arial,
+    sans-serif;
+  text-transform: uppercase;
+  transform: translate(-50%, -50%) rotate(-14deg) scale(2.4);
+}
+.review[data-step='2'] .stamp,
+.review[data-step='3'] .stamp {
+  opacity: 1;
+  transform: translate(-50%, -50%) rotate(-14deg) scale(1);
+}
+.sign {
+  display: block;
+  margin-top: 14px;
+  text-align: left;
+  font: 800 1.08rem/1.2 var(--game);
+}
+.sign input {
+  display: block;
+  width: 100%;
+  margin: 5px 0 3px;
+  padding: 10px 13px;
+  border: 2px solid #9fb7c1;
+  border-radius: 13px;
+  background: #fff;
+  color: var(--navy);
+  font:
+    700 1.05rem/1.2 Nunito,
+    sans-serif;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sign small {
+  color: #4d6779;
+  font:
+    700 0.86rem/1.2 Nunito,
+    sans-serif;
+}
+.sending {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 13px;
+}
+.sending button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 16px;
+  border: 2px solid #9fb7c1;
+  border-radius: 99px;
+  background: #fff;
+  font: 700 1.04rem/1 var(--game);
+}
+.sending button[hidden] {
+  display: none;
+}
+.papers {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.papers article {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+.papers .paper {
+  padding: 0;
+  border: 1.5px solid #12304a;
+  background: #fff;
+}
+.papers b {
+  display: block;
+  font: 800 1.1rem/1.15 var(--game);
+}
+.papers small {
+  display: block;
+  margin-top: 4px;
+  color: #4d6779;
+}
+
 /* ---- short beats, and the rest behind a tap ---- */
 .beat {
   font: 700 1.16rem/1.3 var(--game);

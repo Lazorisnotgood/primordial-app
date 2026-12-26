@@ -29,6 +29,8 @@
     rank: 0,
     lab: { found: {}, ok: {}, notes: {}, seen: {}, cs: {}, last: {}, figs: {} },
     talk: {}, // gossip already heard, and gene pictures already shown
+    publications: [], // papers in Primordial Science, see journal.js
+    author: '', // the name on them, typed by the player and never sent anywhere
     news: {}, // sections with something the player hasn't opened yet: a dot on the title screen
     set: {
       music: 0.7,
@@ -51,6 +53,7 @@
       });
     }
   } catch (e) {}
+  JOURNAL.clean(D);
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(D));
@@ -64,6 +67,8 @@
     losses = 0,
     low = 99,
     popGene = -1,
+    kin = new Map(), // every cell of this run: its parent, when it was born, when it got the gene
+    runSeed = 0,
     closer = null,
     rookie = false, // the very first game: guided, one or two buttons
     tip = null, // what the guide says this turn, and which button it means
@@ -1034,6 +1039,7 @@
     closeDrawer();
     const risk = ENG.odds(S).strike,
       rep = ENG.stepGen(S, a);
+    remember();
     bot.acts.push(a);
     low = Math.min(low, S.cells.length);
     W.sync(rep);
@@ -1075,6 +1081,15 @@
       later(() => geneZoom(rep), 900);
     }
   }
+  function remember() {
+    const c = CH[S.ch],
+      gene = c.carrier || c.need;
+    for (const x of S.cells) {
+      const k = kin.get(x.id) || [x.parent, x.turn, -1];
+      if (k[2] < 0 && x.g.has(gene) && !x.bad) k[2] = S.gen;
+      kin.set(x.id, k);
+    }
+  }
   function eventCard() {
     const e = EVENTS[S.eventKey];
     if (!e) return;
@@ -1088,6 +1103,7 @@
         (b.onclick = () => {
           SND.sfx('tap');
           const r = ENG.resolveEvent(S, b.dataset.c);
+          remember();
           low = Math.min(low, S.cells.length);
           if (S.immune) award('memory');
           W.sync(r.rep);
@@ -1119,6 +1135,8 @@
     const lab =
       !daily && mode.lab && mode.lab.ch === i && mode.lab.ok != null ? { ok: mode.lab.ok } : null;
     bot = { mem: AGENT.fresh(), log: [], acts: [] };
+    runSeed = seed;
+    kin = new Map();
     hush();
     chat = { R: ENG.makeRng((seed ^ 0x5bd1e995) >>> 0), last: -1, used: new Set() };
     rookie = beginner(i);
@@ -1129,6 +1147,7 @@
       noEvents: rookie,
       lab,
     });
+    remember();
     if (rookie) {
       D.talk.guided = 1;
       guideMe();
@@ -1344,7 +1363,8 @@
     if (ok) {
       show(head + bars + done, { lab: true, close: () => leaveLab(i) });
       logFound(k, c);
-      on('go', () => fromLab(i));
+      const paper = publishLab(i, c, L);
+      on('go', () => (paper ? review(paper, () => fromLab(i), true) : fromLab(i)));
       return;
     }
     const [q, ...a] = L.read,
@@ -1477,7 +1497,12 @@
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
+    const paper = publishWin(r);
     const next = () => {
+      if (paper) return review(paper, onward);
+      onward();
+    };
+    const onward = () => {
       if (mode.type === 'story') afterWin();
       else if (mode.type === 'daily') last ? dailyEnd() : begin(mode.plan.eras[mode.ribbon.length]);
       else {
@@ -1997,6 +2022,7 @@
           )
           .join('')}`,
     ],
+    papers: ['Papers', () => paperList()],
     awards: ['Awards', () => trophyList()],
   };
   function profile(tab = 'ranks', back) {
@@ -2010,6 +2036,7 @@
         .join('')}</div><div role="tabpanel">${PAGES[tab][1]()}</div>`,
       { wide: true, close: back || (() => {}) },
     );
+    if (tab === 'papers') wirePapers();
     document.querySelectorAll('[data-tab]').forEach(
       (b) =>
         (b.onclick = () => {
@@ -2017,6 +2044,215 @@
           keepTab(b, () => profile(b.dataset.tab, back));
         }),
     );
+  }
+  // ---------- Primordial Science, the journal ----------
+  // JOURNAL holds the rules, this part shows them. A new paper goes through peer review once, right after it was earned.
+  const paperColor = (p) => GCOL[p.gene] || '#1b8a72';
+  const coverOf = (p) => JOURNAL.cover(p, D.author, paperColor(p));
+  function publishWin(r) {
+    const c = CH[ci],
+      x = {
+        kind: 'win',
+        ch: ci,
+        key: c.key,
+        gene: c.need,
+        trait: (mode.traits || []).slice(-1)[0] || '',
+        traits: mode.traits || [],
+        run: runSeed + ':' + bot.acts.join(''),
+        date: today(),
+        gens: c.gens,
+        stars: r.stars,
+        n: S.cells.length,
+        k: S.cells.filter((q) => q.g.has(c.carrier || c.need) && !q.bad).length,
+        tree: JOURNAL.family(
+          kin,
+          S.cells.filter((q) => !q.bad).map((q) => q.id),
+        ),
+      },
+      fresh = JOURNAL.publish(D, PAPERS, x),
+      cited = JOURNAL.cite(D, x, fresh);
+    if (cited.length)
+      toast(
+        iconSVG('book', 24, '#ffcf5a'),
+        `+${plural(cited.length, 'citation')}`,
+        cited.length > 1 ? 'Your win builds on your earlier papers.' : cited[0].title,
+      );
+    if (fresh || cited.length) news('creds');
+    save();
+    return fresh;
+  }
+  function publishLab(i, c, L) {
+    const k = CH[i].key,
+      p = JOURNAL.publish(D, PAPERS, {
+        kind: 'lab',
+        ch: i,
+        key: k,
+        gene: CH[i].need,
+        trait: c ? 'classic' : 'dilemma',
+        run: '',
+        date: today(),
+        title: L.name,
+        after: L.src,
+        bars: L.chart.bars.slice(0, 6).map(([n, v]) => [n, v]),
+      });
+    if (p) news('creds');
+    save();
+    return p;
+  }
+  // Under review, a remark from Reviewer 2, the stamp. About two and a half seconds, and a tap skips to the end.
+  function review(p, done, lab) {
+    const note =
+        p.kind === 'lab'
+          ? PAPERS.lab[JOURNAL.hash(p.id) % PAPERS.lab.length]
+          : PAPERS.notes[CH[p.ch].key],
+      ask = !D.author;
+    show(
+      `<div class="review" data-step="0"><div class="paper">${coverOf(p)}<b class="stamp" aria-hidden="true">Accepted</b></div><div class="verdict"><h2>Primordial Science</h2><p class="status" role="status">Under review</p><blockquote><small>Reviewer 2</small>${note}</blockquote></div></div><div class="after" hidden>${ask ? `<label class="sign">Whose name goes on it?<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>A nickname is fine. It stays on this device.</small></label>` : ''}${shareRow()}</div><button class="ok" id="go" hidden>Carry on</button>`,
+      { lab },
+    );
+    const box = $('pop').querySelector('.review'),
+      stage = [
+        () => SND.sfx('data'),
+        () => {},
+        () => {
+          SND.sfx('win');
+          haptic('heavy');
+        },
+        () => {
+          $('pop').querySelector('.after').hidden = false;
+          $('go').hidden = false;
+          $('go').focus({ preventScroll: true });
+        },
+      ];
+    let at = -1,
+      t = 0;
+    const step = () => {
+      if (!box.isConnected) return;
+      stage[++at]();
+      box.dataset.step = at;
+      if (at === 2) box.querySelector('.status').textContent = 'Accepted';
+      if (at < 3) t = setTimeout(step, D.set.calm ? 0 : [700, 1100, 700][at]);
+    };
+    box.onclick = () => {
+      clearTimeout(t);
+      while (at < 3) {
+        step();
+        clearTimeout(t);
+      }
+    };
+    step();
+    const who = $('who');
+    if (who) {
+      who.oninput = () => {
+        const s = box.querySelector('.paper svg');
+        s.outerHTML = JOURNAL.cover(p, JOURNAL.name(who.value), paperColor(p));
+      };
+      who.onkeydown = (e) => e.key === 'Enter' && $('go').click();
+    }
+    const sign = () => {
+      if (who) D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+      save();
+    };
+    wireShare($('pop'), p, sign);
+    on('go', () => {
+      sign();
+      done();
+    });
+  }
+  const paperList = () => {
+    const l = D.publications,
+      n = l.reduce((a, p) => a + p.citations, 0);
+    return `<p class="sub">${plural(l.length, 'paper')}, ${plural(n, 'citation')}. <i>Primordial Science</i> is an imaginary journal.</p>${
+      l.length
+        ? `<label class="sign">Name on your papers<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="${JOURNAL.name(D.author).replace(/["&]/g, (c) => `&#${c.charCodeAt(0)};`)}" placeholder="${JOURNAL.NOBODY}"><small>It stays on this device.</small></label><div class="papers">${l
+            .map(
+              (p, i) =>
+                `<article><button class="paper" data-p="${i}" aria-label="Open ${p.title.replace(/"/g, '')}">${coverOf(p)}</button><div><b>${p.title}</b><small>${JOURNAL.doi(p)}</small><small>${p.citations ? `Cited ${p.citations === 1 ? 'once' : p.citations + ' times'}` : 'Not cited yet'}</small></div></article>`,
+            )
+            .reverse()
+            .join('')}</div>`
+        : `<div class="fact"><h3>Nothing published yet</h3>Win a chapter, or get a hypothesis right in the lab. Reviewer 2 is waiting.</div>`
+    }`;
+  };
+  function wirePapers() {
+    const who = $('who');
+    if (who)
+      who.onchange = () => {
+        D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+        save();
+        document
+          .querySelectorAll('[data-p]')
+          .forEach((b) => (b.innerHTML = coverOf(D.publications[b.dataset.p])));
+      };
+    document.querySelectorAll('[data-p]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          SND.sfx('tap');
+          onePaper(D.publications[b.dataset.p]);
+        }),
+    );
+  }
+  function onePaper(p) {
+    const back = () => profile('papers');
+    show(
+      `<div class="review" data-step="3"><div class="paper">${coverOf(p)}</div></div><div class="after">${shareRow()}</div>`,
+      { close: back },
+    );
+    wireShare($('pop'), p, () => {});
+  }
+  // Saving and sharing a cover. The iPhone app has neither, so there it suggests a screenshot.
+  const shareRow = () =>
+    inApp
+      ? '<p class="sub">Take a screenshot to keep the cover.</p>'
+      : `<div class="sending"><button data-save>${iconSVG('save', 19)} Save cover</button><button data-share hidden>${iconSVG('send', 19)} Share</button></div>`;
+  function toPNG(svg, w, h) {
+    return new Promise((ok, no) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(im, 0, 0, w, h);
+        c.toBlob((b) => (b ? ok(b) : no(new Error('no picture'))), 'image/png');
+      };
+      im.onerror = no;
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  function wireShare(root, p, sign) {
+    const keep = root.querySelector('[data-save]'),
+      send = root.querySelector('[data-share]');
+    if (!keep) return;
+    const file = async () => {
+      sign();
+      const b = await toPNG(coverOf(p), 1200, 1600);
+      return new File([b], `primordial-science-${p.id.replace('.', '-')}.png`, {
+        type: 'image/png',
+      });
+    };
+    const fail = () =>
+      toast(iconSVG('close', 24, '#ff8a8a'), 'Could not make the picture', 'Try a screenshot.');
+    keep.onclick = () => {
+      SND.sfx('tap');
+      file().then((f) => {
+        const a = document.createElement('a'),
+          u = URL.createObjectURL(f);
+        a.href = u;
+        a.download = f.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 4000);
+        toast(iconSVG('check', 24, '#59d99a'), 'Cover saved', 'Look in your downloads.');
+      }, fail);
+    };
+    const probe = new File([''], 'a.png', { type: 'image/png' });
+    if (!(navigator.canShare && navigator.canShare({ files: [probe] }))) return;
+    send.hidden = false;
+    send.onclick = () => {
+      SND.sfx('tap');
+      file()
+        .then((f) => navigator.share({ files: [f], text: p.title + link() }))
+        .catch((e) => e.name === 'AbortError' || fail());
+    };
   }
   function trophyList() {
     const n = Object.keys(TROPHIES).filter((k) => D.ach[k]).length;
