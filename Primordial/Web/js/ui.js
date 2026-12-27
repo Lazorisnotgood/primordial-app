@@ -1767,12 +1767,11 @@
         inApp
           ? '<p class="sub">Take a screenshot to keep it.</p>'
           : `<div class="sending"><button data-share hidden>${iconSVG('send', 19)} Share</button><button data-save>${iconSVG('save', 19)} Download PNG</button><button data-cap>${iconSVG('copy', 19)} Copy caption</button></div>`
-      }<details class="lore"><summary>Change the name on it</summary><div><label class="sign">Your nickname<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>Everyone who gets the picture can read it, so better not your full name.</small></label></div></details><button class="ok" id="go">Carry on</button>`,
+      }${signRow('Your nickname on it', 'Everyone who gets the picture can read it, so better not your full name.')}<button class="ok" id="go">Carry on</button>`,
       { post: true },
     );
     const root = $('pop'),
       cv = root.querySelector('.post'),
-      who = $('who'),
       fail = () =>
         toast(iconSVG('close', 24, '#ff8a8a'), 'Could not make the picture', 'Try a screenshot.');
     const draw = () => {
@@ -1807,17 +1806,15 @@
           draw();
         }),
     );
-    who.value = JOURNAL.name(D.author) === JOURNAL.NOBODY ? '' : JOURNAL.name(D.author);
-    who.oninput = () => {
-      D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+    const flush = wireName(() => {
       d.by = D.author;
-      save();
       draw();
-    };
+    });
     on('go', done);
     if (inApp) return;
     root.querySelector('[data-save]').onclick = () => {
       SND.sfx('tap');
+      flush();
       file.then(download, fail);
     };
     root.querySelector('[data-cap]').onclick = () => {
@@ -1829,6 +1826,7 @@
     send.hidden = false;
     send.onclick = () => {
       SND.sfx('tap');
+      flush();
       const go = (f) =>
         navigator.share({ files: [f], text: POSTCARD.caption(d, '\nhttps://' + HOME + '/') });
       (file.now ? go(file.now) : file.then(go)).catch((e) => e.name === 'AbortError' || fail());
@@ -2586,15 +2584,45 @@
     });
     news('creds');
   }
+  // The field for the player's name. Every place that shows the name uses this one.
+  const signRow = (ask, note) =>
+    `<label class="sign">${ask}<input id="who" type="text" maxlength="32" autocomplete="off" autocapitalize="words" enterkeyhint="done" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>${note}</small></label>`;
+  // Saves the name with every key and calls redraw when the player pauses, so typing never waits for a picture.
+  function wireName(redraw) {
+    const who = $('who');
+    let t = 0;
+    const now = () => {
+      clearTimeout(t);
+      t = 0;
+      if (who.isConnected) redraw();
+    };
+    who.value = JOURNAL.name(D.author) === JOURNAL.NOBODY ? '' : JOURNAL.name(D.author);
+    who.oninput = () => {
+      D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+      save();
+      clearTimeout(t);
+      t = setTimeout(now, 250);
+    };
+    // Braces matter here: a handler that returns false cancels the key.
+    who.onkeydown = (e) => {
+      if (e.key === 'Enter') who.blur();
+    };
+    // a phone's keyboard covers half the screen, so bring the field back into view once it is open
+    who.onfocus = () =>
+      setTimeout(
+        () => who.isConnected && who.scrollIntoView({ block: 'center', behavior: 'instant' }),
+        350,
+      );
+    return () => t && now(); // for buttons that need the finished picture at once
+  }
   // Under review, a remark from Reviewer 2, the stamp. About two and a half seconds, and a tap skips to the end.
   function review(p, done, lab) {
     const note =
-        p.kind === 'lab'
-          ? PAPERS.lab[JOURNAL.hash(p.id) % PAPERS.lab.length]
-          : PAPERS.notes[CH[p.ch].key],
-      ask = !D.author;
+      p.kind === 'lab'
+        ? PAPERS.lab[JOURNAL.hash(p.id) % PAPERS.lab.length]
+        : PAPERS.notes[CH[p.ch].key];
     show(
-      `<div class="review" data-step="0"><div class="paper">${coverOf(p)}<b class="stamp" aria-hidden="true">Accepted</b></div><div class="verdict"><h2>Primordial Science</h2><p class="status" role="status">Under review</p><blockquote><small>Reviewer 2</small>${note}</blockquote></div></div><div class="after" hidden>${ask ? `<label class="sign">Whose name goes on it?<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>A nickname is fine. It stays on this device.</small></label>` : ''}${shareRow()}</div><button class="ok" id="go" hidden>Carry on</button>`,
+      `<div class="review" data-step="0"><div class="paper">${coverOf(p)}<b class="stamp" aria-hidden="true">Accepted</b></div><div class="verdict"><h2>Primordial Science</h2><p class="status" role="status">Under review</p><blockquote><small>Reviewer 2</small>${note}</blockquote></div></div><div class="after" hidden>${signRow('Whose name goes on it?', 'A nickname is fine. It stays on this device.')}${shareRow()}</div><button class="ok" id="go" hidden>Carry on</button>`,
       { lab },
     );
     const box = $('pop').querySelector('.review'),
@@ -2630,16 +2658,13 @@
       }
     };
     step();
-    const who = $('who');
-    if (who) {
-      who.oninput = () => {
-        const s = box.querySelector('.paper svg');
-        s.outerHTML = JOURNAL.cover(p, JOURNAL.name(who.value), paperColor(p));
-      };
-      who.onkeydown = (e) => e.key === 'Enter' && $('go').click();
-    }
+    const flush = wireName(() => {
+      const c = box.querySelector('.paper svg');
+      if (c) c.outerHTML = coverOf(p);
+    });
     const sign = () => {
-      if (who) D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+      if (!D.author) D.author = JOURNAL.NOBODY;
+      flush();
       save();
     };
     wireShare($('pop'), p, sign);
@@ -2653,7 +2678,7 @@
       n = l.reduce((a, p) => a + p.citations, 0);
     return `<p class="sub">${plural(l.length, 'paper')}, ${plural(n, 'citation')}. <i>Primordial Science</i> is an imaginary journal.</p>${
       l.length
-        ? `<label class="sign">Name on your papers<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="${JOURNAL.name(D.author).replace(/["&]/g, (c) => `&#${c.charCodeAt(0)};`)}" placeholder="${JOURNAL.NOBODY}"><small>It stays on this device.</small></label><div class="papers">${l
+        ? `${signRow('Name on your papers', 'It stays on this device.')}<div class="papers">${l
             .map(
               (p, i) =>
                 `<article><button class="paper" data-p="${i}" aria-label="Open ${p.title.replace(/"/g, '')}">${coverOf(p)}</button><div><b>${p.title}</b><small>${JOURNAL.doi(p)}</small><small>${p.kind === 'issue' ? 'Special issue' : p.citations ? `Cited ${p.citations === 1 ? 'once' : p.citations + ' times'}` : 'Not cited yet'}</small></div></article>`,
@@ -2664,15 +2689,12 @@
     }`;
   };
   function wirePapers() {
-    const who = $('who');
-    if (who)
-      who.onchange = () => {
-        D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
-        save();
+    if ($('who'))
+      wireName(() =>
         document
           .querySelectorAll('[data-p]')
-          .forEach((b) => (b.innerHTML = coverOf(D.publications[b.dataset.p])));
-      };
+          .forEach((b) => (b.innerHTML = coverOf(D.publications[b.dataset.p]))),
+      );
     document.querySelectorAll('[data-p]').forEach(
       (b) =>
         (b.onclick = () => {

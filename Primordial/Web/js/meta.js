@@ -9,9 +9,9 @@
   // Academic rank follows the impact factor. A rank, once earned, is never taken away.
   const LADDER = [
     { name: 'Lab Intern', at: 0 },
-    { name: 'Explorer', at: 3 },
+    { name: 'Field Researcher', at: 3 },
     { name: 'Principal Investigator', at: 12 },
-    { name: 'Nobel Laureate', at: 30 },
+    { name: 'Laureate', at: 30 },
   ];
   // Special issues open at these totals. Fragments are never spent.
   const ISSUES = [3, 8, 15, 24];

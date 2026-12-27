@@ -40,7 +40,7 @@ test('the rank follows the impact factor and is never lost', () => {
   assert.equal(M.impact(E, D, notes), 0, 'never below zero');
 });
 
-test('one full story makes a Principal Investigator, and a Nobel takes more than one', () => {
+test('one full story makes a Principal Investigator, and becoming a Laureate takes more than one', () => {
   const D = save(),
     traits = Object.keys(E.TRAITS),
     story = (branch) => {
@@ -118,7 +118,7 @@ test('every special issue has a text, a source and a drawing', () => {
 test('the bar at the end shows what is nearest, and disappears when everything is done', () => {
   const D = save({ assayFragments: 7 });
   assert.deepEqual(M.next(D, 1), { kind: 'issue', n: 1, have: 7, need: 8 });
-  assert.equal(M.next(D, 2.9).name, 'Explorer');
+  assert.equal(M.next(D, 2.9).name, 'Field Researcher');
   D.place = 3;
   D.assayFragments = 99;
   assert.equal(M.next(D, 99), null);
@@ -175,4 +175,9 @@ test('forecasts say what the choices say', () => {
   assert.ok(look('phage', 'b').immune && !look('phage', 'a').immune);
   assert.ok(look('meteor', 'a').energy > 0 && look('meteor', 'b').most === 0);
   assert.ok(look('bloom', 'a').more > 5);
+});
+
+test('no rank shares its name with a difficulty', () => {
+  const levels = Object.values(require('../Primordial/Web/js/engine.js').DIFF).map((d) => d.name);
+  for (const r of M.LADDER) assert.ok(!levels.includes(r.name), r.name);
 });

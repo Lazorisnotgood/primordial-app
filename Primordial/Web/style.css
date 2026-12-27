@@ -3235,6 +3235,25 @@ kbd {
   color: var(--navy);
   font: 800 1.02rem/1.08 var(--game);
 }
+@media (max-width: 350px) {
+  .draft.n4 button {
+    grid-template-columns: 34px 1fr;
+    gap: 6px;
+    padding: 8px 6px;
+    font-size: 0.9rem;
+  }
+  .draft.n4 i {
+    width: 34px;
+    height: 34px;
+  }
+  .draft:not(.n4) {
+    gap: 6px;
+  }
+  .draft:not(.n4) button {
+    padding: 11px 1px 9px;
+    font-size: 0.88rem;
+  }
+}
 .draft i {
   display: grid;
   place-items: center;
@@ -3499,8 +3518,24 @@ kbd {
     grid-row: 3;
     margin-top: 8px;
   }
-  .postbox .lore {
+  .postbox .sending button {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .postbox .sending {
+    gap: 6px;
+  }
+  .postbox .sign {
     grid-row: 4;
+    margin-top: 6px;
+  }
+  .postbox .sign input {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  /* no room for the hint next to the way on, so it comes when somebody types */
+  .postbox .sign:not(:focus-within) small {
+    display: none;
   }
   .postbox .way {
     grid-row: 5;
@@ -3518,7 +3553,7 @@ kbd {
 @media (orientation: landscape) {
   .post,
   .post[data-kind='feed'] {
-    max-height: 54vh;
+    max-height: 45vh;
   }
 }
 .postbox .seg {

@@ -193,3 +193,12 @@ test('gossip has its own dice, so listening in never changes the simulation', ()
   assert.ok(!/Math\.random|S\.rng|\bS\.R\b/.test(talk));
   assert.match(ui, /chat = \{ R: ENG\.makeRng\(/);
 });
+
+// In the browser, a handler like `x.onkeydown = (e) => e.key === 'Enter' && go()` returns false for every other key,
+// and that cancels the key: nobody could type a name. With braces it returns nothing.
+test('no key or input handler can cancel a key by accident', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '../Primordial/Web/js/ui.js'), 'utf8');
+  const all = [...ui.matchAll(/\.on(key\w+|input|beforeinput|paste)\s*=\s*([^;]{0,60})/g)];
+  assert.ok(all.length >= 3, 'found too few handlers');
+  for (const [, , body] of all) assert.match(body, /=>\s*\{/, body);
+});

@@ -1654,6 +1654,7 @@ const SOURCES = [
   "Al-Shayeb B. et al. (2020) Clades of huge phages from across Earth's ecosystems. Nature 578:425. doi:10.1038/s41586-020-2007-4",
   'Billington O. and Gillespie S. (2001) Estimation of mutation rates in antibiotic research. Methods Mol Med 48:227. doi:10.1385/1-59259-077-2:227',
   'Phage papers and DOIs were found through PubMed.',
+  'The music is played with recordings of real instruments: VSCO 2 Community Edition by Versilian Studios, Salamander Grand Piano by Alexander Holm (CC BY 3.0), and the choir of MuseScore_General by S. Christian Collins and Frank Wen.',
 ];
 const TROPHIES = {
   first: ['First spark', 'Get a new gene from a copying mistake'],

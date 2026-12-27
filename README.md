@@ -74,7 +74,7 @@ Every chapter starts with gossip. Murmur has heard something, Grudge has survive
 
 ## Publish what you find
 
-Win a chapter, and *Primordial Science* prints your paper. It's an imaginary journal with a real Reviewer 2, who is never quite happy. Later wins cite your earlier papers, and your impact factor takes you from Lab Intern to Nobel Laureate.
+Win a chapter, and *Primordial Science* prints your paper. It's an imaginary journal with a real Reviewer 2, who is never quite happy. Later wins cite your earlier papers, and your impact factor takes you from Lab Intern to Laureate.
 
 At the end you get a postcard of **your own colony**, with every branch you followed visible on the cells. The game draws it on your device, as a story or a post.
 
@@ -102,7 +102,7 @@ This is an old picture from the game. We have since fixed it. Our lab pictures w
 - **Honest odds.** The chances on the buttons are the ones the game uses. Automated players test the balance of every chapter.
 - **You see it happen.** Cells shrink when they starve, light up when a gene spreads, and change with every branch your family takes.
 - **An agent without AI.** Dr. Phage-Bot is a short, readable list of rules. It asks questions instead of giving answers.
-- **Music that evolves.** Chapter 1 starts with three notes. Each chapter copies them and changes something, like a gene, until the finale plays the whole tune. You hear a sitar, a kamancheh (a Persian fiddle), a reed flute, a santur and a synth, all worked out by code while you play. There isn't a single audio file.
+- **Music that evolves.** Chapter 1 starts with three notes. Each chapter copies them and changes something, like a gene, until the finale plays the whole theme. You hear recorded piano, strings, horns, woodwinds, harp and choir, and low drums join in when danger rises. The [score is text](Primordial/Web/js/music.js), so you can change a tune in a pull request.
 - **Private and offline.** No accounts, ads, tracking or outside requests. After one visit, it works without a connection.
 - **Sources included.** The field guide lists the studies, and what the game simplifies.
 
