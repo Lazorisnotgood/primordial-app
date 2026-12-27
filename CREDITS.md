@@ -1,12 +1,17 @@
 # Credits and licenses
 
-The code is under the MIT license (`LICENSE`). The game text, figures, badges, icons and screenshots are under Creative Commons Attribution 4.0 (`LICENSE-CONTENT`), to the extent copyright applies to AI-generated pictures. To give credit, name "Primordial by Kushal Raj Roy and contributors" and link to this repository. The items below that belong to others keep their own licenses.
+The code is under the MIT license (`LICENSE`). The game text, music, figures, badges, icons and screenshots are under Creative Commons Attribution 4.0 (`LICENSE-CONTENT`), to the extent copyright applies to AI-generated pictures. To give credit, name "Primordial by Kushal Raj Roy and contributors" and link to this repository. The items below that belong to others keep their own licenses.
 
 - **three.js r128** (3D engine), MIT License. Copy: `Primordial/Web/LICENSE-three.txt`.
 - **Baloo 2** and **Nunito** fonts, SIL Open Font License 1.1. Copies: `Primordial/Web/fonts/OFL-*.txt`.
 - **Science content** based on Marco Fondi, *Bioinformatics of Genome Evolution: From Ancestral to Modern Metabolism*, Firenze University Press, 2011 (ISBN 978-88-6655-045-7). The game paraphrases ideas from the book; it does not reproduce its text or figures.
 - Further sources are listed in the game under Field guide > Sources.
-- **Music and sound effects** are made by the game itself, from the tunes in `Primordial/Web/js/music.js` and the players in `Primordial/Web/js/audio.js`. The sitar, tanpura, santur, kamancheh, ney and drums are imitations made with maths, not recordings of musicians. The tunes borrow from living traditions: the scale and a typical opening phrase of the raga Yaman, the five notes of the raga Bhupali, the tabla cycle keherwa, and the quick upper grace notes of Persian fiddle playing. They are not performances of a raga or a dastgah.
+- **Music**: the score is in `Primordial/Web/js/music.js`. A script (`music/render.py`) plays it with recordings of real instruments:
+  - Strings, horn, woodwinds, harp, marimba and drums: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios (Sam Gossner, Simon Dalzell, Elan Hickler), CC0.
+  - Piano: Salamander Grand Piano V3 by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), in the OGG version packaged by Jan Forst. Changed: pitch, length, mix.
+  - Choir: MuseScore_General by S. Christian Collins, based on Fluid (R3) by Frank Wen, MIT License.
+  - The synth and the echo of the hall are made by the script.
+- **Sound effects and background sounds** are made by the game itself while you play (`Primordial/Web/js/audio.js`).
 - **App icon**: a cell drawn by the game's own code, with a double helix added by a script. It stands for the new gene and isn't true to scale.
 - Game design, code and art: Kushal Raj Roy.
 

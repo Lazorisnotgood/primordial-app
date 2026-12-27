@@ -9,13 +9,14 @@ const test = require('node:test'),
 const js = (f) => fs.readFileSync(path.join(__dirname, '../Primordial/Web/js', f), 'utf8');
 const E = require('../Primordial/Web/js/engine.js'),
   M = require('../Primordial/Web/js/music.js');
-// Working out a string takes a few milliseconds, so all the pretend players share the finished ones.
-const strings = {},
-  MUSIC = { ...M, string: (k, m) => (strings[k + m] ??= M.string(k, m)) };
+const web = path.join(__dirname, '../Primordial/Web');
+const settle = () => new Promise((ok) => setImmediate(ok)); // lets finished downloads arrive
 
-function player() {
+// broken: { on: part of a file name } makes those files fail to load
+function player(broken) {
   const oscs = [],
-    noises = [];
+    noises = [],
+    loads = [];
   let now = 0,
     pump;
   const num = (v, what) => assert.ok(Number.isFinite(v), `${what} got ${v}`);
@@ -39,6 +40,7 @@ function player() {
     },
     linearRampToValueAtTime(v, t) {
       (num(v, 'linear ramp'), num(t, 'time'));
+      this.goal = v;
     },
     exponentialRampToValueAtTime(v, t) {
       (num(v, 'exponential ramp'), num(t, 'time'));
@@ -46,12 +48,14 @@ function player() {
     },
     setTargetAtTime(v, t, k) {
       (num(v, 'target'), num(t, 'time'), num(k, 'time constant'));
+      this.goal = v;
     },
     cancelScheduledValues() {},
   });
   const node = (extra) => ({
     connect(to) {
       assert.ok(to, 'connected to nothing');
+      this.to = to;
       return to;
     },
     disconnect() {},
@@ -83,6 +87,7 @@ function player() {
       noises.push(s);
       return s;
     };
+    decodeAudioData = (data, ok) => ok({ song: Buffer.from(data).toString() });
     createBuffer = (n, len) => ({ getChannelData: () => new Float32Array(len) });
     createDynamicsCompressor = () =>
       node({
@@ -100,9 +105,33 @@ function player() {
     resume() {}
     suspend() {}
   }
+  // Checks for real files in the game's folder, so a wrong name fails here and not on a phone.
+  const MUSIC = { ...M, tapes: {} };
+  const document = {
+    createElement: (tag) => (assert.equal(tag, 'script'), { remove() {} }),
+    head: {
+      append(s) {
+        assert.match(
+          s.src,
+          /^assets\/music\/[\w-]+\.js$/,
+          'music may only come from the game itself',
+        );
+        assert.ok(fs.existsSync(path.join(web, s.src)), `${s.src} doesn't exist`);
+        loads.push(s.src);
+        const name = path.basename(s.src, '.js');
+        setImmediate(() => {
+          if (broken && s.src.includes(broken.on)) return s.onerror();
+          MUSIC.tapes[name] = Buffer.from(name).toString('base64');
+          s.onload();
+        });
+      },
+    },
+  };
   const window = { AudioContext };
   vm.runInNewContext(js('audio.js'), {
     window,
+    document,
+    atob,
     MUSIC,
     setInterval: (f) => (pump = f),
     setTimeout: (f) => f(),
@@ -112,6 +141,9 @@ function player() {
     SND: window.SND,
     oscs,
     noises,
+    loads,
+    // the recordings that were started, in order
+    songs: () => noises.filter((n) => n.buffer && n.buffer.song),
     run(seconds) {
       for (const end = now + seconds; now < end; now += 0.1) pump();
     },
@@ -120,22 +152,126 @@ function player() {
 }
 const eras = [...E.CH.map((c) => c.key), 'title', 'finale'];
 
-test('every era plays its whole song, calm and tense, without an error', () => {
+test('every chapter plays its recordings round after round, both layers in step, without a gap', async () => {
   for (const key of eras) {
     const p = player();
     assert.ok(p.SND.SCORE[key], `${key} has no score`);
     p.SND.era(key);
-    const length = (64 * 60) / p.SND.SCORE[key].bpm;
-    for (const tension of [0, 0.5, 1]) {
-      p.SND.setTension(tension);
-      const before = p.oscs.length,
-        plucks = () => p.noises.filter((n) => !n.loop).length,
-        plucked = plucks();
-      p.run(length);
-      assert.ok(p.oscs.length - before > 100, `${key} is almost silent at tension ${tension}`);
-      assert.ok(plucks() - plucked >= 60, `${key}: the strings are missing at tension ${tension}`);
-    }
+    await settle();
+    await settle();
+    const round = M.seconds(p.SND.SCORE[key]);
+    p.run(round * 3);
+    const mine = p.songs().filter((n) => n.buffer.song.replace('-tense', '') === key),
+      calm = mine.filter((n) => n.buffer.song === key),
+      tense = mine.filter((n) => n.buffer.song !== key);
+    assert.ok(calm.length >= 3, `${key} played ${calm.length} rounds`);
+    calm.forEach((n, i) => {
+      if (i) assert.ok(Math.abs(n.t0 - calm[i - 1].t0 - round) < 1e-6, `${key}: round ${i} is off`);
+    });
+    if (p.SND.SCORE[key].tense)
+      assert.deepEqual(
+        tense.map((n) => n.t0),
+        calm.map((n) => n.t0),
+        `${key}: the layers drift apart`,
+      );
+    else assert.equal(tense.length, 0);
   }
+});
+
+test('danger brings in the tense layer, and peace takes it away', async () => {
+  for (const { key } of E.CH) {
+    const p = player();
+    p.SND.era(key);
+    await settle();
+    await settle();
+    p.run(1);
+    const hot = p.songs().find((n) => n.buffer.song === key + '-tense').to.gain,
+      calm = p.songs().find((n) => n.buffer.song === key).to.gain;
+    const at = [0, 0.1, 0.5, 1].map((x) => (p.SND.setTension(x), [hot.goal, calm.goal]));
+    assert.equal(at[0][0], 0, `${key}: danger without danger`);
+    assert.equal(at[1][0], 0, `${key}: the start of a chapter should be calm`);
+    assert.ok(at[2][0] > 0.3 && at[2][0] < at[3][0], key);
+    assert.equal(at[3][0], 1);
+    assert.ok(
+      at.every(([, c]) => c > 0.7),
+      `${key}: the tune must stay audible`,
+    );
+    p.SND.setTension(0);
+    assert.equal(hot.goal, 0);
+  }
+});
+
+test('a new chapter ends the old song, even if it is still loading', async () => {
+  const p = player();
+  await settle();
+  await settle();
+  p.run(1);
+  const first = p.songs().filter((n) => n.buffer.song === 'title');
+  assert.ok(first.length, 'no title song');
+  p.SND.era('soup'); // still loading...
+  p.SND.era('swap'); // ...when the player moves on
+  await settle();
+  await settle();
+  p.run(1);
+  assert.ok(
+    first.every((n) => n.t1 !== undefined),
+    'the title song never ends',
+  );
+  const left = p.songs().filter((n) => n.t1 === undefined);
+  assert.deepEqual([...new Set(left.map((n) => n.buffer.song))].sort(), ['swap', 'swap-tense']);
+});
+
+test('nobody downloads music they turned off, and turning it on again starts it', async () => {
+  const p = player();
+  p.SND.setMuted(true);
+  await settle();
+  await settle();
+  const before = p.loads.length;
+  p.SND.era('soup');
+  await settle();
+  assert.equal(p.loads.length, before, 'loaded a song while muted');
+  p.SND.setMuted(false);
+  p.SND.setVol('music', 0);
+  p.SND.era('nitro');
+  await settle();
+  p.SND.setVol('music', 0.5);
+  await settle();
+  await settle();
+  p.run(1);
+  const left = p.songs().filter((n) => n.t1 === undefined);
+  assert.deepEqual([...new Set(left.map((n) => n.buffer.song))].sort(), ['nitro', 'nitro-tense']);
+});
+
+test('a recording that fails to load breaks nothing, and the next chance tries again', async () => {
+  const p = player({ on: '-tense' });
+  p.SND.era('soup');
+  await settle();
+  await settle();
+  p.run(1);
+  assert.deepEqual(
+    p
+      .songs()
+      .map((n) => n.buffer.song)
+      .filter((n) => n !== 'title'),
+    ['soup'],
+    'a song must play without its tense layer',
+  );
+  const broken = { on: 'music' },
+    q = player(broken);
+  q.SND.era('soup');
+  await settle();
+  await settle();
+  q.run(2);
+  assert.equal(q.songs().length, 0);
+  broken.on = 'nothing'; // the connection is back
+  q.SND.setVol('music', 0.6);
+  await settle();
+  await settle();
+  q.run(1);
+  assert.deepEqual([...new Set(q.songs().map((n) => n.buffer.song))].sort(), [
+    'soup',
+    'soup-tense',
+  ]);
 });
 
 test('every sound the game asks for exists and plays in every era', () => {

@@ -142,6 +142,27 @@ const EXTRA = [
     'you_4',
     'daily',
   ].map((f) => `assets/images/${f}.webp`),
+  // the music: a calm recording for every song, and a tense one for every chapter
+  ...[
+    'title',
+    'soup',
+    'swap',
+    'nitro',
+    'oxygen',
+    'merger',
+    'together',
+    'land',
+    'today',
+    'finale',
+    'soup-tense',
+    'swap-tense',
+    'nitro-tense',
+    'oxygen-tense',
+    'merger-tense',
+    'together-tense',
+    'land-tense',
+    'today-tense',
+  ].map((f) => `assets/music/${f}.js`),
   // the moving versions come last: every picture also works as a still
   ...[
     'cast_murmur',
@@ -206,7 +227,8 @@ self.addEventListener('message', (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) => {
       const net = self.navigator && self.navigator.connection,
-        todo = FILES.filter((f) => !(net && net.saveData && f.startsWith('assets/motion/'))),
+        // a phone that saves data only gets the moving pictures and the music when they are needed
+        todo = FILES.filter((f) => !(net && net.saveData && /^assets\/(motion|music)\//.test(f))),
         next = () => {
           const f = todo.shift();
           if (!f) return;

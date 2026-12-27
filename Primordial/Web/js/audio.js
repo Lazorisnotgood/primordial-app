@@ -1,15 +1,15 @@
 // ===================== SOUND =====================
-// Everything you hear is made live with Web Audio: no recordings, no downloads. The tunes and the maths of the
-// strings are in music.js. Here are the players: sitar, santur and tanpura (plucked), kamancheh and ney (sustained),
-// a synth for chords and bass, and hand drums. The music thickens as danger rises (setTension). Sound effects are
-// tuned to the chapter's scale. Quiet background sounds (PLACE) say where you are: the sea, a hot vent, open land,
-// or inside a sick person.
+// The music is recorded: assets/music holds every song of the score in music.js, played by real instruments (the
+// folder music/ in the repository shows how they are made). Each chapter has a calm recording and a tense one with low
+// strings and drums. Both run in step, and the tense one fades in as danger rises (setTension).
+// Everything else is made live with Web Audio: the sound effects, tuned to the chapter's scale, and quiet background
+// sounds (PLACE) that say where you are: the sea, a hot vent, open land, or inside a sick person.
 (function (root) {
   'use strict';
   const AC = root.AudioContext || root.webkitAudioContext;
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const { SCORE, STRINGS, RATE } = MUSIC;
+  const { SCORE } = MUSIC;
 
   const LOUD = 1.9; // make-up gain after the compressor. The limiter then stops loud moments from distorting.
   const OPEN = 0.72; // browsers turn a limiter's output up by about 3 dB, so this turns it back down
@@ -17,7 +17,6 @@
     master,
     musicVol,
     ducks,
-    song,
     fx,
     air,
     verb,
@@ -30,11 +29,9 @@
     cfg = SCORE.title,
     tension = 0,
     step = 0,
-    bar = 0,
     nextT = 0,
-    soon = [], // strings to work out before they are needed
-    due = [], // written notes that wait for their moment: [time, play]
-    warming = null,
+    files = {}, // the current song's recordings: { calm, tense }, each a promise
+    playing = null, // { key, next, ends, hot, calm } while a recording is running
     place = 'title',
     bed = [],
     nextSpot = {};
@@ -93,11 +90,10 @@
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate); // long enough that you can't hear it loop
     const nd = noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-    // music: song (fades when the era changes) > ducks (dips under big effects) > volume
+    // music: the recordings (they fade when the chapter changes) > ducks (dips under big effects) > volume
     const end = { dry: comp, wet: verb, ec: echo };
     musicVol = makeBus(end, vol.music * 0.55);
     ducks = makeBus(musicVol);
-    song = makeBus(ducks);
     fx = makeBus(end, vol.sfx * 0.8);
     enterPlace();
   }
@@ -123,7 +119,6 @@
   // one enveloped, panned output with optional sends
   function out(bus, t, peak, a, d, { pan = 0, wet = 0, ec = 0, hold = 0 } = {}) {
     const g = ctx.createGain();
-    if (bus === song) peak *= cfg.level;
     g.gain.value = 0.0001; // silent until t. Without this, a note can click at full volume just before it fades in.
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(Math.max(0.0002, peak), t + a);
@@ -189,433 +184,123 @@
 
   const note = (deg, oct = 0) => MUSIC.pitch(cfg.scale, deg, cfg.root) + 12 * oct;
 
-  const PAD = {
-    glass(t, f, d, v) {
-      const g = out(song, t, v * 0.27, d * 0.4, d * 0.7, {
-        wet: 0.8,
-        pan: Math.random() * 0.8 - 0.4,
-      });
-      osc('sine', f, t, d * 1.2, g, -4);
-      osc('sine', f * 2.001, t, d * 1.2, filt('lowpass', 1800, 0.3, g), 5);
-    },
-    warm(t, f, d, v) {
-      const g = out(song, t, v * 0.42, d * 0.3, d * 0.75, {
-        wet: 0.55,
-        pan: Math.random() * 0.6 - 0.3,
-      });
-      const lp = filt('lowpass', 500 + tension * 900, 0.6, g);
-      osc('triangle', f, t, d * 1.15, lp, -7);
-      osc('sawtooth', f, t, d * 1.15, lp, 7);
-    },
-    soft(t, f, d, v) {
-      const g = out(song, t, v * 0.36, d * 0.4, d * 0.7, {
-        wet: 0.6,
-        pan: Math.random() * 0.8 - 0.4,
-      });
-      const lp = filt('lowpass', 420, 0.5, g);
-      lp.frequency.setValueAtTime(420, t);
-      lp.frequency.linearRampToValueAtTime(800 + tension * 700, t + d * 0.6);
-      osc('sawtooth', f, t, d * 1.15, lp, -8);
-      osc('sawtooth', f, t, d * 1.15, lp, 8);
-    },
-    hollow(t, f, d, v) {
-      const g = out(song, t, v * 0.34, d * 0.3, d * 0.75, {
-        wet: 0.7,
-        pan: Math.random() * 0.8 - 0.4,
-      });
-      const lp = filt('lowpass', 650 + tension * 700, 1, g);
-      osc('square', f, t, d * 1.15, lp, -5);
-      osc('triangle', f * 1.5, t, d * 1.15, lp, 4);
-    },
-  };
-  // small synth notes that fill in as danger rises
-  const GLINT = {
-    bell(t, f, v, p) {
-      fm(t, f, 3.01, 1.1, 1.6, out(song, t, v * 0.3, 0.004, 1.5, { pan: p, wet: 0.6, ec: 0.35 }));
-    },
-    drop(t, f, v, p) {
-      const g = out(song, t, v * 0.42, 0.004, 0.42, { pan: p, wet: 0.6, ec: 0.5 });
-      const o = osc('sine', f * 0.82, t, 0.5, g);
-      o.frequency.exponentialRampToValueAtTime(f * 1.02, t + 0.07);
-    },
-    pulse(t, f, v, p) {
-      const g = out(song, t, v * 0.26, 0.005, 0.24, { pan: p, wet: 0.35, ec: 0.4 });
-      osc('triangle', f, t, 0.3, filt('lowpass', 1400 + tension * 1400, 1, g));
-    },
-    santur(t, f, v, p) {
-      pluck('santur', t, 69 + 12 * Math.log2(f / 440), v * 0.5, { len: 0.7, pan: p, wet: 0.45 });
-    },
-  };
+  const near = (m, low) => low + ((((m - low) % 12) + 12) % 12); // the same note in the octave above `low`
 
-  // ---------- plucked strings ----------
-  const ready = {}; // finished strings, kept for the whole visit
-  function stringFor(kind, midi) {
-    const at = MUSIC.nearest(midi),
-      id = kind + at;
-    if (!ready[id]) {
-      ready[id] = { at, data: MUSIC.string(kind, at) };
-    }
-    return ready[id];
-  }
-  // len: seconds until the string is stopped. from: slide up or down from this note first (meend).
-  function pluck(kind, t, midi, v, { len = STRINGS[kind].secs, pan = 0, wet = 0.4, from } = {}) {
-    const it = stringFor(kind, midi),
-      at = it.at,
-      speed = (m) => Math.pow(2, (m - at) / 12),
-      s = ctx.createBufferSource();
-    len = Math.min(len, STRINGS[kind].secs / speed(midi) - 0.4);
-    if (!it.buffer) {
-      it.buffer = ctx.createBuffer(1, it.data.length, RATE);
-      it.buffer.getChannelData(0).set(it.data);
-      it.data = null;
-    }
-    s.buffer = it.buffer;
-    s.playbackRate.value = speed(midi);
-    if (from !== undefined) {
-      s.playbackRate.setValueAtTime(speed(from), t);
-      s.playbackRate.setValueAtTime(speed(from), t + 0.07);
-      s.playbackRate.exponentialRampToValueAtTime(speed(midi), t + 0.24);
-    }
-    s.connect(out(song, t, v, 0.002, 0.35, { hold: len, pan, wet, ec: 0.12 }));
-    s.start(t);
-    s.stop(t + len + 0.4);
-  }
-
-  // ---------- bowed and blown ----------
-  // The kamancheh is a small, round, bowed fiddle with a skin top, and the ney is a reed flute. A bow or a breath
-  // carries several notes, so one voice slides through them until the next rest.
-  const SING = {
-    // tone: [wave, times the pitch, loudness]. air: bow or breath noise [Hz, Q, loudness]. rise: seconds to full tone.
-    // shake: vibrato in cents and per second. body: where the instrument itself rings [Hz, gain in dB, Q].
-    kamancheh: {
-      tone: [['sawtooth', 1, 0.2]],
-      air: [2600, 0.7, 0.012],
-      rise: 0.22,
-      shake: [15, 5.4],
-      body: [
-        [430, 7, 1.6],
-        [1050, 5, 2.2],
-        [2500, 3, 2],
-      ],
-      top: 3800,
-      grace: 0.6,
-      pan: 0.22,
-    },
-    ney: {
-      tone: [
-        ['sine', 1, 0.3],
-        ['triangle', 1, 0.12],
-        ['sine', 2, 0.05],
-      ],
-      air: [1500, 0.8, 0.05],
-      rise: 0.16,
-      shake: [11, 4.6],
-      body: [[900, 3, 1]],
-      top: 5000,
-      pan: -0.15,
-    },
-  };
-  function sing(who, t, list, v) {
-    const k = SING[who],
-      last = list[list.length - 1],
-      end = last.t + last.len,
-      dur = end - t,
-      g = out(song, t, v, k.rise, 0.45, {
-        hold: Math.max(0.05, dur - k.rise - 0.1),
-        pan: k.pan,
-        wet: 0.55,
-        ec: 0.1,
-      });
-    const open = filt('lowpass', k.top, 0.4, g); // soft at first, then the tone opens
-    open.frequency.setValueAtTime(k.top * 0.35, t);
-    open.frequency.linearRampToValueAtTime(k.top, t + k.rise * 2);
-    let to = open;
-    for (const [f, gain, q] of k.body) {
-      to = filt('peaking', f, q, to);
-      to.gain.value = gain;
-    }
-    const bow = ctx.createGain();
-    bow.gain.value = 0.9;
-    bow.connect(to);
-    const wave = ctx.createOscillator(),
-      depth = ctx.createGain();
-    wave.frequency.value = k.shake[1] * (0.94 + Math.random() * 0.12);
-    depth.gain.value = 0;
-    wave.connect(depth);
-    const tones = k.tone.map(([type, times, loud]) => {
-      const lane = ctx.createGain();
-      lane.gain.value = loud;
-      lane.connect(bow);
-      const o = osc(type, mtof(list[0].midi) * times, t, dur + 0.6, lane);
-      depth.connect(o.detune);
-      return [o.frequency, times];
+  // ---------- music ----------
+  const LEVEL = 1.5; // how loud the recordings are next to the effects
+  const wanted = () => !muted && vol.music > 0; // nobody downloads music they can't hear
+  // The recordings are small scripts that hold the sound as text (see music/README.md). The game loads them like its
+  // own code, so it needs no network calls, and the music also plays in the iPhone app, which opens the game's files
+  // directly.
+  const load = (name) =>
+    new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = `assets/music/${name}.js`;
+      s.onload = () => {
+        const text = MUSIC.tapes[name];
+        delete MUSIC.tapes[name];
+        s.remove();
+        if (!text) return no(new Error(name));
+        const raw = atob(text),
+          b = new Uint8Array(raw.length);
+        for (let i = 0; i < b.length; i++) b[i] = raw.charCodeAt(i);
+        ok(b.buffer);
+      };
+      s.onerror = () => {
+        s.remove();
+        no(new Error(name));
+      };
+      document.head.append(s);
     });
-    const glide = (f, at, over) => {
-      for (const [p, times] of tones) {
-        p.setValueAtTime(f[0] * times, at);
-        p.exponentialRampToValueAtTime(f[1] * times, at + over);
-      }
-    };
-    list.forEach((n, i) => {
-      const f = mtof(n.midi),
-        before = i && mtof(list[i - 1].midi);
-      if (!i)
-        glide([f * 0.975, f], t, 0.12); // the finger finds its place
-      else {
-        glide([before, f], n.t - 0.04, Math.abs(n.midi - list[i - 1].midi) > 4 ? 0.05 : 0.09); // big jumps are quicker
-        // a quick touch of the note above on the way down, as Persian players do
-        if (k.grace && n.midi < list[i - 1].midi && n.len > 0.7 && Math.random() < k.grace) {
-          glide([f, mtof(n.up)], n.t + 0.09, 0.03);
-          glide([mtof(n.up), f], n.t + 0.17, 0.04);
-        }
-      }
-      // every note swells and sinks a little, and the next one leans in again
-      bow.gain.setValueAtTime(i ? 0.72 : 0.9, n.t);
-      bow.gain.linearRampToValueAtTime(1.08, n.t + n.len * 0.45);
-      bow.gain.linearRampToValueAtTime(0.72, n.t + n.len - 0.01);
-      // long notes start plain, then begin to sway
-      depth.gain.setValueAtTime(0, n.t);
-      if (n.len > 0.7) {
-        depth.gain.setValueAtTime(0, n.t + 0.3);
-        depth.gain.linearRampToValueAtTime(k.shake[0], n.t + Math.min(1.1, n.len));
-      }
-    });
-    wave.start(t);
-    wave.stop(end + 0.6);
-    const [hz, q, loud] = k.air,
-      hiss = ctx.createGain();
-    hiss.gain.value = loud;
-    hiss.connect(bow);
-    noise(t, dur + 0.6, filt('bandpass', hz, q, hiss));
+  // Loads the song of a chapter. This may happen before the first tap; it is unpacked later, when it can play.
+  function loadSong(key) {
+    if (files.key === key) return files;
+    files = { key, calm: load(key) };
+    // a missing second layer is no reason to stay silent
+    files.tense = SCORE[key].tense ? load(key + '-tense').catch(() => null) : Promise.resolve();
+    files.calm.catch(() => {});
+    return files;
   }
+  const unpack = (data) =>
+    data ? new Promise((ok, no) => ctx.decodeAudioData(data.slice(0), ok, no)) : null;
+  const heat = () => Math.pow(Math.max(0, (tension - 0.15) / 0.85), 0.8);
 
-  const BASS = {
-    sine(t, f, d, v) {
-      osc('sine', f, t, d + 0.1, out(song, t, v * 0.7, 0.03, d));
-    },
-    pluck(t, f, d, v) {
-      const g = out(song, t, v * 0.7, 0.008, Math.min(d, 0.7));
-      osc('triangle', f, t, 0.9, filt('lowpass', 600, 0.7, g));
-    },
-  };
-  function kick(t, v, f = 52) {
-    const g = out(song, t, v, 0.003, 0.26);
-    const o = osc('sine', f * 2.4, t, 0.32, g);
-    o.frequency.exponentialRampToValueAtTime(f, t + 0.07);
-    // a short knock on top, because phone speakers can't play the low part
-    osc('triangle', f * 6, t, 0.08, out(song, t, v * 0.4, 0.001, 0.06));
-  }
-  function hat(t, v, f = 7500, d = 0.05) {
-    noise(
-      t,
-      d + 0.02,
-      filt('highpass', f, 0.7, out(song, t, v, 0.002, d, { pan: Math.random() * 0.6 - 0.3 })),
+  // Starts the current song, unless it is already running.
+  function startSong() {
+    if (!wanted()) return;
+    const key = cur,
+      f = loadSong(key);
+    if (!ctx || (playing && playing.key === key) || f.busy) return;
+    f.busy = true;
+    Promise.all([f.calm.then(unpack), f.tense.then(unpack).catch(() => null)]).then(
+      ([calm, tense]) => {
+        f.busy = false;
+        if (cur !== key || !wanted()) return;
+        const t = ctx.currentTime + 0.1,
+          bus = ctx.createGain(),
+          lane = (v) => {
+            const g = ctx.createGain();
+            g.gain.value = v;
+            g.connect(bus);
+            return g;
+          };
+        bus.gain.value = 0.0001; // silent until t
+        bus.gain.setValueAtTime(0.0001, t);
+        bus.gain.linearRampToValueAtTime(LEVEL, t + 1.2);
+        bus.connect(ducks.dry);
+        playing = { key, bus, next: t, live: [], sound: { calm, tense } };
+        playing.calm = lane(1 - 0.2 * heat());
+        playing.hot = lane(heat());
+        nextT = t; // the heartbeat in the last chapter keeps time with the music
+        step = 0;
+        round();
+      },
+      () => {
+        f.busy = false;
+        if (files === f) files = {}; // the next chapter, or the volume slider, tries again
+      },
     );
   }
-  // the ringing right hand of a tabla, tuned to the home note
-  function tak(t, v, bright = 1) {
-    const f = mtof(near(cfg.root, 60)),
-      g = out(song, t, v, 0.002, 0.28, { pan: 0.12, wet: 0.3 });
-    osc('sine', f, t, 0.32, g);
-    osc('sine', f * 2.01, t, 0.32, out(song, t, v * 0.35 * bright, 0.001, 0.13, { wet: 0.3 }));
-    noise(t, 0.04, filt('bandpass', 2400, 1, out(song, t, v * 0.3 * bright, 0.001, 0.025)));
-  }
-  // the deep left hand: the heel of the palm bends the tone up
-  function dhum(t, v) {
-    const o = osc('sine', 92, t, 0.5, out(song, t, v, 0.004, 0.42, { pan: -0.12 }));
-    o.frequency.linearRampToValueAtTime(74, t + 0.08);
-    o.frequency.linearRampToValueAtTime(98, t + 0.34);
-    osc('triangle', 210, t, 0.1, out(song, t, v * 0.3, 0.002, 0.07)); // for phone speakers
-  }
-  const DRUM = {
-    // silent until there's danger
-    heart(s, t) {
-      if (tension > 0.3) {
-        if (s === 0) kick(t, 0.42 * tension + 0.08);
-        if (s === 3) kick(t, 0.26 * tension + 0.05);
-        if (tension > 0.65 && s === 8) kick(t, 0.3);
-        if (tension > 0.65 && s === 11) kick(t, 0.18);
-      }
-    },
-    // a frame drum with small rings inside its rim
-    daf(s, t) {
-      const ring = (v) => hat(t, v, 5200, 0.12);
-      if (s === 0) (kick(t, 0.2 + 0.2 * tension, 62), ring(0.02));
-      if (s === 6 || s === 12) (kick(t, 0.07 + 0.1 * tension, 118), ring(0.02));
-      if (tension > 0.5 && (s === 8 || s === 14)) (kick(t, 0.2, 84), ring(0.03));
-      if (tension > 0.6 && s % 4 === 2) ring(0.03);
-    },
-    // keherwa, the eight-beat cycle: dha ge na ti, na ka dhin na
-    tabla(s, t) {
-      const v = 0.75 + 0.5 * tension;
-      if (s === 0) (dhum(t, 0.26 * v), tak(t, 0.13 * v));
-      if (s === 2) dhum(t, 0.13 * v);
-      if (s === 4 || s === 8 || s === 14) tak(t, 0.11 * v);
-      if (s === 6 || s === 10) tak(t, 0.045 * v, 1.6);
-      if (s === 12) (dhum(t, 0.18 * v), tak(t, 0.09 * v));
-      if (tension > 0.5 && s % 2 === 1) tak(t, 0.03, 1.6);
-    },
-    shaker(s, t) {
-      if (s % 4 === 0) hat(t, s === 8 ? 0.03 : 0.016, 5200, 0.09);
-      if (tension > 0.4 && s % 4 === 2) hat(t, 0.03, 5200, 0.07);
-      if (s === 0) dhum(t, 0.12 + 0.2 * tension);
-      if (s === 10) dhum(t, 0.06 + 0.16 * tension);
-    },
-    // a hospital at night: the monitor, and more machines when it gets serious
-    ward(s, t) {
-      if (s === 0)
-        osc(
-          'sine',
-          mtof(near(cfg.root, 78)),
-          t,
-          0.14,
-          out(song, t, 0.03, 0.004, 0.11, { ec: 0.2 }),
-        );
-      if (tension > 0.3 && s % 8 === 0) kick(t, 0.12 + 0.2 * tension, 50);
-      if (tension > 0.55 && s % 4 === 2) hat(t, 0.04);
-    },
-  };
-
-  // Chords stay inside one octave from middle C, so they move smoothly and phone speakers can play them.
-  const near = (m, low) => low + ((((m - low) % 12) + 12) % 12); // the same note in the octave above `low`
-  const chord = (deg) => [0, 2, 4].map((k) => near(note(deg + k), 60));
-  const LOUDNESS = { sitar: 0.42, santur: 0.14, kamancheh: 0.64, ney: 0.36 };
-  const SEAT = { sitar: -0.28, santur: 0.36 };
-  // Gives each player its four bars. From the second time round, each part is a copy with one small mistake.
-  function playPart(row, who, t, sp, copied) {
-    for (const [name, tune] of Object.entries(who)) {
-      const written = MUSIC.notes(cfg, row, tune),
-        list = (copied && tune !== '*' ? MUSIC.mutate(written, Math.random) : written).map((n) => ({
-          t: t + n.at * sp,
-          len: n.len * sp,
-          midi: MUSIC.pitch(cfg.scale, n.step, cfg.seat[name]),
-          up: MUSIC.pitch(cfg.scale, n.step + 1, cfg.seat[name]),
-        })),
-        v = LOUDNESS[name];
-      if (SING[name]) {
-        for (let i = 0; i < list.length;) {
-          let j = i + 1;
-          while (j < list.length && list[j].t - list[j - 1].t - list[j - 1].len < 0.01) j++;
-          const slur = list.slice(i, j);
-          due.push([slur[0].t, () => sing(name, slur[0].t, slur, v)]);
-          i = j;
-        }
-      } else
-        list.forEach((n, i) => {
-          const soft = v * (tune === '*' ? 0.6 : 1) * (0.88 + Math.random() * 0.2),
-            slow = n.len > sp * 6,
-            close = i && Math.abs(n.midi - list[i - 1].midi) < 5,
-            pan = SEAT[name];
-          // a plucked string rings on a little under the next note, and a slow one gets to ring out
-          const how = {
-            len: slow ? undefined : n.len + 0.15,
-            pan,
-            wet: 0.45,
-            from:
-              name === 'sitar' && slow && close && Math.random() < 0.6
-                ? list[i - 1].midi
-                : undefined,
-          };
-          due.push([n.t, () => pluck(name, n.t, n.midi, soft, how)]);
-          // the sitar's two high side strings (chikari) keep a slow note company
-          if (name === 'sitar' && slow)
-            for (const q of [4, 6]) {
-              const at = n.t + q * sp;
-              due.push([
-                at,
-                () => pluck('sitar', at, near(cfg.root, 69), v * 0.2, { len: 1, pan, wet: 0.6 }),
-              ]);
-            }
-        });
+  // One round of the song. The recordings are a little longer than a round: the last notes ring into the next one.
+  function round() {
+    const at = playing.next;
+    for (const [layer, to] of [
+      ['calm', playing.calm],
+      ['tense', playing.hot],
+    ]) {
+      const buffer = playing.sound[layer];
+      if (!buffer) continue;
+      const s = ctx.createBufferSource();
+      s.buffer = buffer;
+      s.connect(to);
+      s.start(at);
+      playing.live.push(s);
     }
-    due.sort((a, b) => a[0] - b[0]);
+    playing.live = playing.live.slice(-4);
+    playing.next = at + MUSIC.seconds(SCORE[playing.key]);
   }
-  function tick16(s, t, sp) {
-    const turn = Math.floor(bar / 4),
-      [row, who] = cfg.form[turn % cfg.form.length],
-      deg = cfg.chords[row][bar % 4],
-      barLen = sp * 16,
-      low = note(deg, -1) < 28 ? note(deg, 0) : note(deg, -1);
-    if (s === 0) {
-      if (bar % 4 === 0) playPart(row, who, t, sp, turn >= cfg.form.length);
-      chord(deg).forEach((m, i) => PAD[cfg.pad](t + i * 0.04, mtof(m), barLen, 0.24));
-      if (tension > 0.55) PAD.soft(t, mtof(cfg.root) * 1.02, barLen, 0.12 * tension); // a slightly sour low note when things get bad
-      BASS[cfg.bass](t, mtof(low), barLen * 0.5, 0.34);
-    }
-    // the tanpura: four open strings, over and over
-    if (s % 4 === 0)
-      pluck(
-        'tanpura',
-        t,
-        near(MUSIC.pitch(cfg.scale, cfg.drone[s / 4], cfg.root), s === 12 ? 38 : 48),
-        0.06,
-        {
-          pan: (s / 4 - 1.5) * 0.12,
-          wet: 0.5,
-        },
-      );
-    if (tension > 0.35 && (s === 8 || s === 11)) BASS[cfg.bass](t, mtof(low), sp * 3, 0.26);
-    // broken chords fill in as danger rises
-    if (
-      tension > 0.25 &&
-      s % (tension > 0.6 ? 2 : 4) === (tension > 0.6 ? 0 : 2) &&
-      Math.random() < 0.45 + tension * 0.4
-    )
-      GLINT[cfg.glint](
-        t,
-        mtof(near(note(deg + [0, 2, 4, 2][(s >> 1) % 4]), 67)),
-        0.2 + 0.14 * tension,
-        (((s >> 1) % 4) - 1.5) * 0.4,
-      );
-    if (cfg.drum) DRUM[cfg.drum](s, t);
-  }
-  // Working out a string takes a moment. So it happens ahead of time, in the order they are needed, one string at a
-  // time with a pause in between. The first ones are done while the title screen waits for a tap.
-  function warm() {
-    warming = null;
-    if (muted || !vol.music) return; // nobody is listening
-    const [, kind, midi] = soon.shift() || [];
-    if (!kind) return;
-    stringFor(kind, midi);
-    while (soon.length && ready[soon[0][1] + MUSIC.nearest(soon[0][2])]) soon.shift();
-    warming = setTimeout(warm, 40);
-  }
-  function prepare() {
-    due = [];
-    const want = cfg.drone.map((d, i) => [
-      i * 4,
-      'tanpura',
-      near(MUSIC.pitch(cfg.scale, d, cfg.root), i === 3 ? 38 : 48),
-    ]);
-    cfg.form.forEach(([row, who], part) => {
-      for (const [name, tune] of Object.entries(who))
-        if (STRINGS[name])
-          for (const n of MUSIC.notes(cfg, row, tune))
-            want.push([part * 64 + n.at, name, MUSIC.pitch(cfg.scale, n.step, cfg.seat[name])]);
-    });
-    soon = want
-      .sort((a, b) => a[0] - b[0])
-      .filter(([, kind, m]) => !ready[kind + MUSIC.nearest(m)]);
-    if (!warming) warming = setTimeout(warm, ctx ? 0 : 500);
+  function stopSong(fade = 0.5) {
+    if (!playing) return;
+    const { bus, live } = playing,
+      t = ctx.currentTime;
+    bus.gain.cancelScheduledValues(t);
+    bus.gain.setTargetAtTime(0, t, fade);
+    live.forEach((s) => s.stop(t + fade * 6));
+    setTimeout(() => bus.disconnect(), fade * 6000 + 200);
+    playing = null;
   }
   function pump() {
     if (!ctx || ctx.state !== 'running') return;
-    const sp = 60 / cfg.bpm / 4;
-    if (nextT < ctx.currentTime - 0.2) nextT = ctx.currentTime + 0.05; // tab was asleep: skip ahead, do not machine-gun
-    while (nextT < ctx.currentTime + 0.16) {
-      if (vol.music > 0) {
-        tick16(step, nextT + (step % 2 ? sp * 0.06 : 0), sp);
-        if (PLACE[place].heart) heart(step, nextT);
-      }
-      nextT += sp;
-      if (++step === 16) {
-        step = 0;
-        bar++;
-      }
+    const now = ctx.currentTime,
+      sp = 60 / cfg.bpm / 4;
+    if (playing && playing.next < now + 1) {
+      if (playing.next < now) playing.next = now + 0.05; // this page was asleep for longer than the lead time
+      round();
     }
-    while (due.length && due[0][0] < ctx.currentTime + 0.16) {
-      const [at, play] = due.shift();
-      if (at > ctx.currentTime - 0.1 && vol.music > 0) play();
+    while (nextT < now + 0.16) {
+      if (nextT > now - 0.1 && vol.music > 0 && PLACE[place].heart) heart(step, nextT);
+      nextT += sp;
+      step = (step + 1) % 16;
     }
     if (vol.music > 0) playSpots();
   }
@@ -819,7 +504,7 @@
 
   // ---------- sound effects ----------
   const S = (t, peak, a, d, o) => out(fx, t, peak, a, d, o);
-  // the era's notes, moved up an octave in the deepest eras so that phone speakers can play them
+  // the chapter's notes, moved up an octave in the deepest eras so that phone speakers can play them
   const tone = (deg, oct) => note(deg, oct) + near(cfg.root, 46) - cfg.root;
   const SFX = {
     tap(t) {
@@ -1077,6 +762,12 @@
     fm(t, mtof(m), 4, 1.2, 0.6, S(t, 0.15, 0.003, 0.5, { wet: 0.5 }));
   }
 
+  // music on or off, after a change in the settings
+  function listen() {
+    if (!wanted()) stopSong(0.1);
+    else startSong();
+  }
+
   const api = {
     ok: !!AC,
     SCORE,
@@ -1091,6 +782,7 @@
           build();
           nextT = ctx.currentTime + 0.1;
           timer = setInterval(pump, 40);
+          startSong();
         }
         if (ctx.state !== 'running') ctx.resume();
       } catch (e) {
@@ -1113,24 +805,21 @@
       if (cur === key) return;
       cur = key;
       cfg = SCORE[key];
-      step = 0;
-      bar = 0;
-      prepare();
       if (ctx) {
-        // fade the old song out, so its last chord doesn't clash with the new key
-        const old = song;
-        song = makeBus(ducks);
-        for (const k of LANES) old[k].gain.setTargetAtTime(0, ctx.currentTime, 0.25);
-        setTimeout(() => LANES.forEach((k) => old[k].disconnect()), 2500);
+        stopSong();
         echo.delayTime.setTargetAtTime(Math.min(1.4, (60 / cfg.bpm) * 0.75), ctx.currentTime, 0.05);
-        nextT = Math.max(nextT, ctx.currentTime + 0.5);
       }
+      startSong();
     },
     setTension(x) {
       tension = Math.max(0, Math.min(1, x));
-      if (ctx)
-        for (const l of bed)
-          l.level.gain.setTargetAtTime(l.v * (1 + l.hot * tension), ctx.currentTime, 0.8);
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      for (const l of bed) l.level.gain.setTargetAtTime(l.v * (1 + l.hot * tension), t, 0.8);
+      if (playing) {
+        playing.hot.gain.setTargetAtTime(heat(), t, 1);
+        playing.calm.gain.setTargetAtTime(1 - 0.2 * heat(), t, 1);
+      }
     },
     setVol(k, v) {
       vol[k] = v;
@@ -1141,10 +830,12 @@
           fx[b].gain.setTargetAtTime(vol.sfx * 0.8, t, 0.05);
         }
       }
+      listen();
     },
     setMuted(m) {
       muted = m;
       if (ctx) master.gain.setTargetAtTime(m ? 0 : OPEN, ctx.currentTime, 0.03);
+      listen();
     },
     sleep(on) {
       if (!ctx) return;
@@ -1155,6 +846,7 @@
       return { ctx, master };
     },
   };
-  if (AC) prepare();
+  // the first song can already load while the title screen waits for a tap
+  if (AC) setTimeout(() => wanted() && loadSong(cur), 600);
   root.SND = api;
 })(window);
