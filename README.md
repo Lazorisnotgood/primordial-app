@@ -74,7 +74,7 @@ Every chapter starts with gossip. Murmur has heard something, Grudge has survive
 
 ## Publish what you find
 
-Win a chapter, and *Primordial Science* prints your paper. It's an imaginary journal with a real Reviewer 2, who is never quite happy. Later wins cite your earlier papers, and your impact factor takes you from Lab Intern to Nobel Laureate.
+Win a chapter, and *Primordial Science* prints your paper. It's an imaginary journal with a real Reviewer 2, who is never quite happy. Later wins cite your earlier papers, and your impact factor takes you from Lab Intern to Laureate.
 
 At the end you get a postcard of **your own colony**, with every branch you followed visible on the cells. The game draws it on your device, as a story or a post.
 

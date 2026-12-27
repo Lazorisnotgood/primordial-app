@@ -3499,8 +3499,9 @@ kbd {
     grid-row: 3;
     margin-top: 8px;
   }
-  .postbox .lore {
+  .postbox .sign {
     grid-row: 4;
+    margin-top: 8px;
   }
   .postbox .way {
     grid-row: 5;
