@@ -142,7 +142,21 @@ test('moving pictures: never in Calm mode, and they end where they should', () =
   assert.equal(at('sway', 30, 0), 0);
   // nothing is loaded before the settings say so
   assert.match(src, /let on = false/);
-  assert.match(read('js/ui.js'), /MOVE\.calm\(D\.set\.calm\)/);
+  // Calm is on when the setting says so, or when the device asks for less motion
+  const ui = read('js/ui.js'),
+    rule = ui.match(/const still = (\(\) => .*);/)[1];
+  for (const [set, less, calm] of [
+    [true, false, true],
+    [true, true, true],
+    [false, true, true],
+    [false, false, false],
+  ])
+    assert.equal(
+      vm.runInNewContext(`(${rule})()`, { D: { set: { calm: set } }, LESS: { matches: less } }),
+      calm,
+    );
+  assert.match(ui, /MOVE\.calm\(still\(\)\)/);
+  assert.match(ui, /W\.calm\(still\(\)\)/);
 });
 
 test('pictures are saved for offline play a few at a time, in order', async () => {

@@ -1376,8 +1376,30 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     });
   }
 
+  // ---------- from one scene to the next ----------
+  // A new scene is built within one frame. The last look at the old one stays on top as a picture and fades away.
+  // It is copied right after drawing, so the 3D canvas doesn't have to keep its picture (preserveDrawingBuffer is slow).
+  let veiled = -1e9;
+  function veil() {
+    const now = performance.now(),
+      c = $('fade');
+    if (!renderer || !S || resting || now - veiled < 250) return; // two changes at once are one change
+    veiled = now;
+    renderer.render(scene, camera);
+    c.width = innerWidth;
+    c.height = innerHeight;
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0, c.width, c.height);
+    c.className = '';
+    void c.offsetWidth;
+    c.className = 'go';
+  }
+  function pull(k) {
+    CAM.tZoom = k;
+  }
+
   // ---------- era build / sync ----------
   function lab() {
+    veil();
     S = { ch: 0, gen: 0, cells: [], hosts: [] };
     eraToken++;
     titleMode = true;
@@ -1455,6 +1477,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   }
 
   function buildEra(state, o = {}) {
+    veil();
     S = state;
     eraToken++;
     looks = S.traits || [];
@@ -1479,7 +1502,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     shake = 0;
     CAM.tYaw = CAM.yaw = 0;
     CAM.tPitch = CAM.pitch = 0;
-    CAM.zoom = 1.5;
+    CAM.zoom = calm ? 1 : o.title ? 0.84 : 1.35; // into the family for a chapter, back out for the menu
     CAM.tZoom = 1;
     BOUNDS = { x: [-5, 5], y: [1, 6.8], z: [-2, 2] };
     if (key === 'land') {
@@ -1617,6 +1640,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       g.fillText(text, 256, 60);
       return tex(c);
     });
+  let said = [];
   function cueAt(pos, text, color) {
     const s = new THREE.Sprite(
       new THREE.SpriteMaterial({
@@ -1632,7 +1656,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     s.position.copy(pos);
     s.position.x = Math.max(-2.8, Math.min(2.8, s.position.x)); // long words stay on a narrow screen
     s.position.y = Math.min(s.position.y, BOUNDS.y[1] - 1.7) + 0.75; // and never slide under the panel at the top
-    addFx({
+    const o = {
       obj: s,
       life: 0,
       max: 105,
@@ -1646,10 +1670,13 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
         s.scale.set(238 * px, 52 * px, 1).multiplyScalar(calm ? 1 : 0.7 + 0.3 * k * (2 - k));
         s.material.opacity = o.life < 66 ? k : 1 - (o.life - 66) / 39;
       },
-    });
+    };
+    said.push(o);
+    addFx(o);
   }
   // list: up to three of { text, color, who }, one after the other, never two on the same spot
   function cues(list) {
+    if (list.length) said = said.filter((o) => ((o.life = Math.max(o.life, 88)), false)); // the last turn makes room
     const me = [...sprites.values()].filter((s) => s.kind === 'me'),
       has = {
         dying: (s) => s.die,
@@ -2376,6 +2403,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     cues,
     react,
     party,
+    pull,
     resize,
     cover,
     stage,

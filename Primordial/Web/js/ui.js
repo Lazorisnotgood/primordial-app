@@ -8,6 +8,7 @@
     window.webkit.messageHandlers &&
     window.webkit.messageHandlers.haptic
   );
+  const LESS = matchMedia('(prefers-reduced-motion:reduce)');
   const T = (s) =>
     s.replace(/\[(\w+)\]/g, (m, k) => (GCOL[k] ? geneBadge(k, 21) : ICONS[k] ? iconSVG(k, 18) : m));
   const pct = (x) =>
@@ -46,7 +47,7 @@
       sfx: 0.8,
       muted: false,
       buzz: true, // vibration, where the device can
-      calm: matchMedia('(prefers-reduced-motion:reduce)').matches,
+      calm: LESS.matches,
       open: false,
       agent: true,
       diff: 'easy', // new players start gently. Settings and the title screen offer more
@@ -88,6 +89,13 @@
     tip = null, // what the guide says this turn, and which button it means
     told = {}, // which of its remarks the player has read
     timers = 0;
+  // Calm is a setting, but a device that asks for less motion always gets it.
+  const still = () => D.set.calm || LESS.matches;
+  function settle() {
+    W.calm(still());
+    MOVE.calm(still());
+    document.body.classList.toggle('calm', still());
+  }
   function haptic(k) {
     if (!D.set.buzz) return;
     try {
@@ -219,11 +227,16 @@
   // ---------- cards ----------
   let lastFocus = null;
   function show(html, o = {}) {
-    if ($('ov').classList.contains('hidden')) lastFocus = document.activeElement;
+    const p = $('pop'),
+      open = !$('ov').classList.contains('hidden');
+    if (!open) lastFocus = document.activeElement;
     closer = o.close || null;
-    const p = $('pop');
     p.className =
-      'card' + (o.wide ? ' wide' : '') + (o.lab ? ' labcard' : '') + (o.tall ? ' tall' : '');
+      'card' +
+      (o.wide ? ' wide' : '') +
+      (o.lab ? ' labcard' : '') +
+      (o.tall ? ' tall' : '') +
+      (open ? ' stay' : '');
     $('ov').classList.toggle('labview', !!o.lab);
     $('ov').dataset.stay = o.lab ? '1' : '';
     if (!document.body.classList.contains('docked')) closeDrawer();
@@ -254,10 +267,45 @@
     p.focus({ preventScroll: true });
     hush();
     morph(p);
+    countUp(p);
     const x = p.querySelector('[data-x]');
     if (x) x.onclick = closeCard;
   }
+  // Numbers count up to their value. A screen reader only gets the value.
+  const counted = (v, d = 0) =>
+    `<span class="sr">${v.toFixed(d)}</span><span aria-hidden="true" data-count="${v}" data-dec="${d}">${v.toFixed(d)}</span>`;
+  function countUp(root) {
+    const l = [...root.querySelectorAll('[data-count]')];
+    if (still() || !l.length) return;
+    const t0 = performance.now() + 220,
+      step = (t) => {
+        if (!l[0].isConnected) return;
+        const k = Math.max(0, Math.min(1, (t - t0) / 850)),
+          e = 1 - (1 - k) ** 3;
+        l.forEach((x) => (x.textContent = (x.dataset.count * e).toFixed(x.dataset.dec)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+    step(t0);
+  }
+  // The card is gone at once for the game. What sinks away is only a picture of it.
+  function sink() {
+    const p = $('pop');
+    if (still() || $('ov').classList.contains('hidden')) return;
+    const r = p.getBoundingClientRect(),
+      g = p.cloneNode(true),
+      top = p.scrollTop;
+    [g, ...g.querySelectorAll('[id]')].forEach((x) => x.removeAttribute('id'));
+    g.querySelectorAll('[data-pic]').forEach((x) => x.removeAttribute('data-pic')); // nothing in it starts to play
+    g.className = p.className + ' ghost';
+    g.setAttribute('aria-hidden', 'true');
+    g.inert = true;
+    g.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    document.body.append(g);
+    g.scrollTop = top;
+    setTimeout(() => g.remove(), 260);
+  }
   function hide() {
+    sink();
     $('ov').classList.add('hidden');
     document.body.classList.remove('sheet');
     W.cover(0, 0);
@@ -268,11 +316,12 @@
   const wideView = () => innerWidth > innerHeight;
   function makeRoom() {
     if ($('ov').classList.contains('hidden')) return;
-    const r = $('pop').getBoundingClientRect();
+    // where the card ends up, not where it is while it slides in
+    const { offsetLeft: x, offsetTop: y } = $('pop');
     if (wideView()) {
-      W.cover(innerWidth - r.left, 0);
-      document.body.style.setProperty('--rail', innerWidth - r.left + 'px');
-    } else W.cover(0, innerHeight - r.top);
+      W.cover(innerWidth - x, 0);
+      document.body.style.setProperty('--rail', innerWidth - x + 'px');
+    } else W.cover(0, innerHeight - y);
   }
   if (window.ResizeObserver) new ResizeObserver(makeRoom).observe($('pop'));
   // One or two lines, and the rest for whoever taps.
@@ -347,7 +396,7 @@
   function morph(root) {
     const f = root.querySelector('.morph:not(.go)');
     if (!f) return;
-    if (D.set.calm) return void f.classList.add('go', 'still');
+    if (still()) return void f.classList.add('go', 'still');
     Promise.all([...f.querySelectorAll('img')].map((x) => x.decode().catch(() => {}))).then(() =>
       requestAnimationFrame(() => f.classList.add('go')),
     );
@@ -558,7 +607,7 @@
     const line = any(left);
     chat.used.add(line);
     chat.last = S.gen;
-    chat.t = setTimeout(() => bubble(id, line), D.set.calm ? 300 : 1000);
+    chat.t = setTimeout(() => bubble(id, line), still() ? 300 : 1000);
   }
   function bubble(id, line) {
     if (
@@ -598,7 +647,7 @@
       if (!place()) return hush();
       chat.f = requestAnimationFrame(follow);
     };
-    if (!D.set.calm) chat.f = requestAnimationFrame(follow);
+    if (!still()) chat.f = requestAnimationFrame(follow);
     chat.t = setTimeout(hush, 4200);
   }
 
@@ -619,8 +668,8 @@
     el.style.setProperty('--cut', ({ nif: 41, oxy: 62, res: 66 }[g.gene] || 50) + '%'); // tall screens: which part to keep
     el.innerHTML = `${banner(`gene_${g.gene}_a`, `gene_${g.gene}_b`)}<p>${T(`[${g.gene}]`)} <b>${GENES[g.gene].name}</b>, seen from inside the cell</p>`;
     el.classList.remove('hidden');
-    const t = setTimeout(() => morph(el), D.set.calm ? 0 : 1100),
-      end = setTimeout(shut, D.set.calm ? 2500 : 3900);
+    const t = setTimeout(() => morph(el), still() ? 0 : 1100),
+      end = setTimeout(shut, still() ? 2500 : 3900);
     function shut() {
       clearTimeout(t);
       clearTimeout(end);
@@ -1034,7 +1083,7 @@
         pl = q.querySelector('.plate');
       pan.scrollTo({
         left: (pl.offsetWidth * p[0]) / 100 - pan.clientWidth / 2,
-        behavior: first || D.set.calm ? 'auto' : 'smooth',
+        behavior: first || still() ? 'auto' : 'smooth',
       });
     }
     if (scope.seen.size === n + 1 && !D.lab.figs[scope.k]) {
@@ -1063,7 +1112,7 @@
         old = b.parentElement.querySelector('.pic');
       if (old) return old.remove();
       b.insertAdjacentHTML('afterend', banner(k + 'a', k + 'b'));
-      setTimeout(() => morph(b.parentElement), D.set.calm ? 0 : 700);
+      setTimeout(() => morph(b.parentElement), still() ? 0 : 700);
     }
   });
 
@@ -1665,6 +1714,8 @@
       st = STORY[c.key];
     losses = 0;
     SND.sfx('win');
+    W.pull(1.1);
+    W.party([GCOL[c.need], '#ffcf5a', '#59d99a']);
     mode.ribbon = [...ribbon(), ci];
     mode.score = (mode.score || 0) + r.score;
     mode.stars = [...(mode.stars || []), r.stars];
@@ -1690,7 +1741,7 @@
           ? mode.ribbon.length === 3
           : true;
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${r.score} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${counted(r.score)} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
@@ -1812,6 +1863,7 @@
     losses++;
     SND.sfx('lose');
     haptic('heavy');
+    W.pull(1.1);
     if (mode.type === 'daily') return dailyEnd();
     if (mode.lab && !mode.lab.ok) mode.lab.ok = null; // the lab setback only applies to the first try
     const k = haveCount(),
@@ -1861,7 +1913,7 @@
     save();
     const p = AGENT.progress(ENG, D),
       nx = needs(p);
-    show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}<div class="promo">${D.rank ? emblem(D.rank - 1, 64) : ''}<span><small>Impact factor ${impact().toFixed(1)}</small><b>${META.LADDER[D.place].name}</b></span></div><div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${mode.score} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
+    show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}<div class="promo">${D.rank ? emblem(D.rank - 1, 64) : ''}<span><small>Impact factor ${impact().toFixed(1)}</small><b>${META.LADDER[D.place].name}</b></span></div><div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${counted(mode.score)} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
   <p>You never picked a single gene. Each one came from a <b>random mistake</b> or from <b>sharing</b>, and nature decided which cells lived.</p><div class="fact"><h3>That is evolution</h3>Phages, first cells, plants and hospital germs all follow the same rule. You learned it from the smallest of them, and used it to help a patient.</div>${nextUp()}${nx ? `<p class="sub">Next badge: ${nx}</p>` : ''}
   ${mode.traits.length ? `<p class="sub">Your branch: ${mode.traits.map((t) => TRAITS[t].name).join(', ')}</p>` : ''}<button class="ok" id="hm">Back to the start</button><button class="quiet" id="pf">Open my credentials</button><button class="quiet" id="sh">Copy my result</button>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`);
     on('jn', () => {
@@ -1882,9 +1934,9 @@
   }
   // From your hand to the guest that stayed: one long zoom, if the four pictures are there. Then Pip has the last word.
   function ending() {
-    const l = D.set.calm ? ['you_4'] : ['you_1', 'you_2', 'you_3', 'you_4'],
+    const l = still() ? ['you_4'] : ['you_1', 'you_2', 'you_3', 'you_4'],
       all = l.every(PIC);
-    return `${all ? `<figure class="pic dive ${D.set.calm ? 'still' : ''}">${l.map((n, i) => img(n).replace('<img', `<img style="--i:${i}"`)).join('')}</figure>` : ''}${says('pip', `${STILL_HERE.line} <small>${STILL_HERE.text}</small>`, 'inset')}`;
+    return `${all ? `<figure class="pic dive ${still() ? 'still' : ''}">${l.map((n, i) => img(n).replace('<img', `<img style="--i:${i}"`)).join('')}</figure>` : ''}${says('pip', `${STILL_HERE.line} <small>${STILL_HERE.text}</small>`, 'inset')}`;
   }
   const link = (query = '') =>
     inApp || !/^https?:/.test(location.protocol) || !/github\.io$/.test(location.hostname)
@@ -1960,7 +2012,7 @@
       )
       .join(' | ');
     show(
-      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${mode.score} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p><div class="tally"><span><b>${D.labStreak}</b>${D.labStreak === 1 ? 'day' : 'days'} in a row</span><span><b>+${earned.gain}</b>${earned.gain === 1 ? 'fragment' : 'fragments'}</span></div>${earned.opened.length ? `<div class="goalbox">${iconSVG('book', 24, '#8a5d00')}<span>Your fragments opened a special issue: <b>${PAPERS.issues[earned.opened[0]].title}</b> <button class="ba" id="is">Read it</button></span></div>` : nextUp()}${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button><button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
+      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${counted(mode.score)} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p><div class="tally"><span><b>${D.labStreak}</b>${D.labStreak === 1 ? 'day' : 'days'} in a row</span><span><b>+${counted(earned.gain)}</b>${earned.gain === 1 ? 'fragment' : 'fragments'}</span></div>${earned.opened.length ? `<div class="goalbox">${iconSVG('book', 24, '#8a5d00')}<span>Your fragments opened a special issue: <b>${PAPERS.issues[earned.opened[0]].title}</b> <button class="ba" id="is">Read it</button></span></div>` : nextUp()}${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button><button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
     );
     const share = () =>
         copy(`Primordial daily ${mode.date}\n${marks}\n${mode.score} points` + link('?daily')),
@@ -2219,7 +2271,7 @@
   function keepTab(b, draw) {
     const sx = b.parentNode.scrollLeft;
     draw();
-    $('pop').style.animation = 'none';
+    $('pop').classList.add('still');
     document.querySelector('.tabs').scrollLeft = sx;
     document.querySelector(`[data-tab="${b.dataset.tab}"]`).focus({ preventScroll: true });
   }
@@ -2267,7 +2319,7 @@
           cited = D.publications.reduce((a, p) => a + p.citations, 0),
           row = (n, v) => `<div><b>${v}</b><span>${n}</span></div>`;
         return `<div class="promo big">${iconSVG('trophy', 62, '#ffcf5a')}<span><small>Your academic rank</small><b>${META.LADDER[D.place].name}</b></span></div>
-    <div class="tiles">${row('Impact factor', f.toFixed(1))}${row(papers === 1 ? 'paper' : 'papers', papers)}${row(cited === 1 ? 'citation' : 'citations', cited)}${row('of the field guide', pct(META.guide(ENG, D, Object.keys(NOTES))))}${row('days in a row', META.streak(D, today()))}${row(D.assayFragments === 1 ? 'assay fragment' : 'assay fragments', D.assayFragments)}</div>
+    <div class="tiles">${row('Impact factor', counted(f, 1))}${row(papers === 1 ? 'paper' : 'papers', papers)}${row(cited === 1 ? 'citation' : 'citations', cited)}${row('of the field guide', pct(META.guide(ENG, D, Object.keys(NOTES))))}${row('days in a row', META.streak(D, today()))}${row(D.assayFragments === 1 ? 'assay fragment' : 'assay fragments', D.assayFragments)}</div>
     ${up ? `<div class="fact"><h3>Next: ${up.name}</h3><div class="goalrow"><span>Impact factor</span><b>${Math.min(f, up.at).toFixed(1)} of ${up.at}</b><i><u style="width:${Math.min(1, f / up.at) * 100}%"></u></i></div></div>` : '<div class="fact"><h3>You reached the top</h3>There is no higher rank. Try Extinction, or teach someone else.</div>'}
     <h3>What counts</h3><p>A chapter you win brings a paper, and so does a hypothesis that holds up. Papers earn citations when a later win builds on them. The field guide and your longest daily streak count too. You never lose a rank.</p>
     <ol class="ladder">${META.LADDER.map((r, i) => `<li class="${i <= D.place ? 'got' : ''}"><b>${r.name}</b><small>${i <= D.place ? 'Reached' : `Impact factor ${r.at}`}</small></li>`).join('')}</ol>`;
@@ -2427,7 +2479,7 @@
       stage[++at]();
       box.dataset.step = at;
       if (at === 2) box.querySelector('.status').textContent = 'Accepted';
-      if (at < 3) t = setTimeout(step, D.set.calm ? 0 : [700, 1100, 700][at]);
+      if (at < 3) t = setTimeout(step, still() ? 0 : [700, 1100, 700][at]);
     };
     box.onclick = () => {
       clearTimeout(t);
@@ -2602,8 +2654,7 @@
     $('vs').onchange = () => SND.sfx('star', 1);
     $('calm').onchange = (e) => {
       s.calm = e.target.checked;
-      W.calm(s.calm);
-      MOVE.calm(s.calm);
+      settle();
       save();
     };
     $('buzz').onchange = (e) => {
@@ -2736,7 +2787,7 @@
       go = (b, soft) =>
         road.scrollTo({
           left: b.parentElement.offsetLeft - road.clientWidth / 2 + b.offsetWidth / 2,
-          behavior: soft && !D.set.calm ? 'smooth' : 'auto',
+          behavior: soft && !still() ? 'smooth' : 'auto',
         });
     go(stops.find((b) => +b.dataset.e === at) || stops[0]);
     stops.forEach((b, i) => {
@@ -2896,8 +2947,8 @@
   SND.setVol('sfx', D.set.sfx);
   SND.setMuted(D.set.muted);
   drawMute();
-  MOVE.calm(D.set.calm);
-  W.calm(D.set.calm);
+  settle();
+  LESS.addEventListener && LESS.addEventListener('change', settle);
   if (!W.webgl)
     show(
       `<h2>3D isn't available</h2><p>This browser can't show 3D graphics. WebGL may be turned off. Try a recent version of Safari, Chrome, Edge or Firefox.</p>`,
