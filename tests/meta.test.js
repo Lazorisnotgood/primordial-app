@@ -153,8 +153,8 @@ test('a forecast never touches the run it looks at', () => {
     ]);
     for (const c of ['a', 'b']) {
       const f = M.forecast(E, S, c);
-      for (const v of Object.values(f)) assert.ok(Number.isFinite(v), key + c);
-      assert.ok(f.lost >= 0 && f.lost <= 1);
+      for (const v of Object.values(f)) assert.ok(Number.isFinite(+v), key + c);
+      assert.ok(f.least >= 0 && f.least <= f.most && f.most <= 1);
     }
     assert.equal(S.eventKey, key);
     assert.equal(
@@ -162,4 +162,17 @@ test('a forecast never touches the run it looks at', () => {
       before,
     );
   }
+});
+
+test('forecasts say what the choices say', () => {
+  const S = E.startChapter(3, E.makeRng(4), {});
+  for (let i = 0; i < 2; i++) E.stepGen(S, 'grow');
+  const look = (key, c) => ((S.eventKey = key), M.forecast(E, S, c, 200));
+  const sure = look('slide', 'a'),
+    coin = look('slide', 'b');
+  assert.ok(sure.most - sure.least < 0.1, 'splitting up costs the same every time');
+  assert.ok(coin.least === 0 && coin.most > 0.5, 'staying together is a coin flip');
+  assert.ok(look('phage', 'b').immune && !look('phage', 'a').immune);
+  assert.ok(look('meteor', 'a').energy > 0 && look('meteor', 'b').most === 0);
+  assert.ok(look('bloom', 'a').more > 5);
 });

@@ -1048,6 +1048,27 @@
           S(t + i * 0.09, 0.1, 0.003, 0.14, { wet: 0.25 }),
         );
     },
+    // committing to a hypothesis: two soft notes that belong together
+    chime(t) {
+      [0, 4, 7].forEach((d, i) => {
+        const q = t + i * 0.085;
+        fm(
+          q,
+          mtof(tone(d, 1)),
+          2,
+          0.5,
+          1.1,
+          S(q, 0.13, 0.006, 0.95, { wet: 0.6, pan: (i - 1) * 0.3 }),
+        );
+      });
+    },
+    // the stamp on an accepted paper: wood, a little paper, no ring
+    stamp(t) {
+      const o = osc('sine', 170, t, 0.22, S(t, 0.62, 0.002, 0.16));
+      o.frequency.exponentialRampToValueAtTime(52, t + 0.12);
+      noise(t, 0.07, filt('lowpass', 900, 0.8, S(t, 0.42, 0.001, 0.055)));
+      noise(t + 0.012, 0.03, filt('bandpass', 3200, 1.2, S(t + 0.012, 0.12, 0.001, 0.025)));
+    },
     badge(t) {
       [0, 4, 7, 11].forEach((d, i) => LEADs(t + i * 0.07, tone(d, 2)));
     },

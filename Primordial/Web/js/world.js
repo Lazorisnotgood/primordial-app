@@ -1457,6 +1457,8 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   function buildEra(state, o = {}) {
     S = state;
     eraToken++;
+    looks = S.traits || [];
+    squeeze = 0;
     titleMode = !!o.title;
     honor = (titleMode && o.honor) || null;
     storyMode = !!o.story;
@@ -1492,7 +1494,6 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       honor && honor.place
         ? particles(honor.place * 16, [-7, 7, 0.4, 8, -3, 3], '#ffd98a', 0.34, 0.8)
         : null;
-    if (motes) envGroup.add(motes);
     if (!titleMode) {
       star.tag = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -1530,6 +1531,8 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       predator = LIFE.makePredator();
       actorGroup.add(predator);
     }
+    slime = wake = null; // the old ones went with the old scene
+    extras();
     sync(null);
     if (storyMode) {
       zoom(o.view, true);
@@ -1547,6 +1550,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     const r = (k) => (((Math.sin(id * 12.9898 + k * 78.233) * 43758.5453) % 1) + 1) % 1;
     if (key === 'together')
       return LIFE.makeCell(0.755 + r(1) * 0.02, {
+        traits: looks,
         euk: 1,
         far: 1,
         collar: 1,
@@ -1558,6 +1562,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       });
     const rods = key === 'land' || key === 'today';
     return LIFE.makeCell(HUE_ME + r(1) * 0.035 - 0.012, {
+      traits: looks,
       far: 1,
       scar: S.ch > 5,
       rod: rods ? 0.5 + r(2) * 0.35 : 0.06 + r(2) * 0.34,
@@ -1566,8 +1571,192 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       l: 0.42 + r(4) * 0.08,
     });
   }
+  // Close Living wraps the family in slime, Fast Dividers leave a wake. One of each for the whole family is cheap.
+  function extras() {
+    if (slime) envGroup.remove(slime);
+    if (wake) envGroup.remove(wake);
+    slime = wake = null;
+    if (looks.includes('crowd')) {
+      slime = glow(new THREE.Color('#8ff0dc'), 0, 9);
+      slime.renderOrder = 0;
+      slime.material.blending = THREE.NormalBlending; // light alone doesn't show against bright water
+      envGroup.add(slime);
+    }
+    if (looks.includes('twins'))
+      wake = particles(70, [-1, 1, -30, -29, 0, 1], '#9ff0ff', 0.2, 0.75);
+  }
+  // Show other branches on the same cells, at once.
+  function dress(traits) {
+    looks = traits;
+    extras();
+    for (const [id, sp] of sprites) {
+      if (sp.kind !== 'me' || sp.die) continue;
+      const obj = bornCell(CH[S.ch].key, id);
+      obj.position.copy(sp.obj.position);
+      obj.userData.cellId = id;
+      obj.userData.mat.uniforms.flash.value = calm ? 0 : 0.5;
+      actorGroup.remove(sp.obj);
+      sp.obj.traverse((n) => n.material && !n.material._shared && n.material.dispose());
+      actorGroup.add(obj);
+      sp.obj = obj;
+    }
+  }
+
+  // ---------- what just happened, right where it happened ----------
+  const cueTex = (text, color) =>
+    memo('q_' + text + color, () => {
+      const [c, g] = canvas(512, 112);
+      g.font = "800 62px 'Baloo 2', Nunito, sans-serif";
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 15;
+      g.strokeStyle = 'rgba(5,18,28,.88)';
+      g.strokeText(text, 256, 60);
+      g.fillStyle = color;
+      g.fillText(text, 256, 60);
+      return tex(c);
+    });
+  function cueAt(pos, text, color) {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: cueTex(text, color),
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    s.renderOrder = 11;
+    s.position.copy(pos);
+    s.position.x = Math.max(-2.8, Math.min(2.8, s.position.x)); // long words stay on a narrow screen
+    s.position.y = Math.min(s.position.y, BOUNDS.y[1] - 1.7) + 0.75; // and never slide under the panel at the top
+    addFx({
+      obj: s,
+      life: 0,
+      max: 105,
+      upd: (o) => {
+        const k = Math.min(1, o.life / 9);
+        if (!calm) s.position.y += 0.011;
+        // the same size in the hand on every screen: about 26 pixels high
+        const px =
+          (2 * camera.position.distanceTo(s.position) * Math.tan((camera.fov * Math.PI) / 360)) /
+          innerHeight;
+        s.scale.set(238 * px, 52 * px, 1).multiplyScalar(calm ? 1 : 0.7 + 0.3 * k * (2 - k));
+        s.material.opacity = o.life < 66 ? k : 1 - (o.life - 66) / 39;
+      },
+    });
+  }
+  // list: up to three of { text, color, who }, one after the other, never two on the same spot
+  function cues(list) {
+    const me = [...sprites.values()].filter((s) => s.kind === 'me'),
+      has = {
+        dying: (s) => s.die,
+        danger: (s) => !s.die && !s.has,
+        gene: (s) => !s.die && s.has,
+        any: (s) => !s.die,
+      },
+      used = [];
+    list.slice(0, 3).forEach((q, i) => {
+      const from = me.filter(has[q.who] || has.any),
+        l = from.length ? from : me,
+        gap = (s) =>
+          Math.min(
+            9,
+            ...used.map(
+              (p) => Math.abs(p.y - s.obj.position.y) * 2 + Math.abs(p.x - s.obj.position.x) * 0.5,
+            ),
+          );
+      if (!l.length) return;
+      const at = l
+        .map((s) => [gap(s) + Math.random(), s])
+        .sort((a, b) => b[0] - a[0])[0][1]
+        .obj.position.clone();
+      used.push(at);
+      const tok = eraToken;
+      setTimeout(() => tok === eraToken && cueAt(at, q.text, q.color), 120 + i * 300);
+    });
+  }
+  // The colony and the water answer at once. good: a wave of light runs through the membranes.
+  // bad: cells shrink and are pushed around, and the water boils up in the color of the danger.
+  const DANGER = {
+    soup: '#d8c27a',
+    swap: '#ff8a4a',
+    nitro: '#9be3ff',
+    oxygen: '#dff6ff',
+    merger: '#dff6ff',
+    together: '#ff9a9a',
+    land: '#ffe08a',
+    today: '#ffffff',
+  };
+  function react(good, force = 1) {
+    const me = [...sprites.values()].filter((s) => s.kind === 'me' && !s.die),
+      tok = eraToken;
+    if (good) {
+      if (calm) return;
+      me.forEach((s) =>
+        setTimeout(
+          () => tok === eraToken && (s.obj.userData.mat.uniforms.flash.value = 0.4),
+          (s.obj.position.x + 6) * 55,
+        ),
+      );
+      return;
+    }
+    if (calm) return;
+    squeeze = Math.min(1, force);
+    const flat = CH[S.ch].key === 'land';
+    me.forEach((s) =>
+      s.v.add(
+        V3(rnd(-0.03, 0.03), rnd(-0.02, 0.03), flat ? 0 : rnd(-0.02, 0.02)).multiplyScalar(force),
+      ),
+    );
+    const n = Math.round(30 + 50 * force),
+      pts = particles(
+        n,
+        [-6, 6, -3, 1, -3, 3],
+        DANGER[CH[S.ch].key],
+        CH[S.ch].key === 'oxygen' ? 0.3 : 0.22,
+        0.85,
+      ),
+      p = pts.geometry.attributes.position;
+    envGroup.remove(pts);
+    addFx({
+      obj: pts,
+      life: 0,
+      max: 150,
+      upd: (o) => {
+        for (let i = 0; i < n; i++) {
+          p.setY(i, p.getY(i) + 0.05 + 0.05 * ((i * 7) % 10) * 0.1);
+          p.setX(i, p.getX(i) + Math.sin(o.life * 0.12 + i) * 0.018);
+        }
+        p.needsUpdate = true;
+        pts.material.opacity = 0.85 * Math.min(1, o.life / 12, (o.max - o.life) / 60);
+        if (o.life === o.max - 1) pts.geometry.dispose();
+      },
+    });
+  }
+  // a chapter won or a paper accepted
+  function party(colors = ['#ffcf5a', '#59d99a', '#5db4ff']) {
+    if (calm || !S) return;
+    const c = labMode ? V3(0, 2.6, 1) : CAM.target.clone();
+    colors.forEach((q, i) => {
+      const at = c.clone().add(V3((i - 1) * 2.2, i === 1 ? 1.2 : 0, 0)),
+        tok = eraToken;
+      setTimeout(() => {
+        if (tok !== eraToken) return;
+        ringAt(at, q);
+        burstAt(at, q, 12);
+      }, i * 170);
+    });
+  }
+
   // One cell carries a name, so there is always somebody to look out for. When it dies, a relative takes the name over.
-  let star = null,
+  let looks = [], // the branches this family follows. Every one of them shows on the cells
+    squeeze = 0,
+    slime = null,
+    wake = null,
+    star = null,
     honor = null, // what the player has reached: { place, color of the gene in the latest paper }
     motes = null;
   const starName = () => (S.ch > 5 ? 'Grudge' : 'Pip');
@@ -1935,7 +2124,11 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
           live[j].v.z -= dz * k;
         }
       }
-      const jit = sheltered ? 0.0005 : 0.0015;
+      const jit = sheltered ? 0.0005 : 0.0015 * a.obj.userData.speed;
+      if (slime && !flat) {
+        a.v.x += (slime.position.x - p.x) * 0.0004;
+        a.v.y += (slime.position.y - p.y) * 0.0004;
+      }
       a.v.x += rnd(-jit, jit);
       a.v.y += rnd(-jit, jit);
       if (!flat) a.v.z += rnd(-jit, jit);
@@ -1946,7 +2139,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       }
       if (sheltered && !flat) a.v.y -= 0.0009;
       a.v.multiplyScalar(0.985);
-      const mx = a.born < 1 ? 0.06 : 0.022;
+      const mx = a.born < 1 ? 0.06 : a.obj.userData.speed > 1 && !sheltered ? 0.034 : 0.022;
       if (a.v.length() > mx) a.v.setLength(mx);
       p.add(a.v);
       [
@@ -1964,6 +2157,29 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
         }
       });
       if (a.born < 1) a.born = Math.min(1, a.born + 0.025);
+    }
+    squeeze *= 0.975;
+    if (slime && live.length) {
+      const mid = V3(0, 0, 0);
+      let far = 0;
+      live.forEach((s) => mid.add(s.obj.position));
+      mid.multiplyScalar(1 / live.length);
+      live.forEach((s) => (far = Math.max(far, s.obj.position.distanceTo(mid))));
+      slime.position.lerp(mid, 0.05);
+      slime.scale.setScalar(lerp(slime.scale.x, far * 3.4 + 3, 0.05));
+      slime.material.opacity = lerp(slime.material.opacity, 0.34, 0.03);
+    }
+    if (wake && live.length) {
+      const q = wake.geometry.attributes.position;
+      wake.userData.n = (wake.userData.n || 0) + 1;
+      if (wake.userData.n % 3 === 0) {
+        const at = live[Math.floor(Math.random() * live.length)],
+          i = (wake.userData.n / 3) % q.count,
+          p = at.obj.position,
+          v = at.v.length() || 1;
+        q.setXYZ(i, p.x - (at.v.x / v) * rad, p.y - (at.v.y / v) * rad, p.z - 0.3);
+        q.needsUpdate = true;
+      }
     }
     if (predator) {
       const u = predator.userData;
@@ -2082,7 +2298,13 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
         continue;
       }
       const mine = sp.id === star.id;
-      o.scale.setScalar(rad * (0.55 + 0.45 * sp.born) * (sp.bad ? 0.86 : 1) * (mine ? 1.16 : 1));
+      o.scale.setScalar(
+        rad *
+          (0.55 + 0.45 * sp.born) *
+          (sp.bad ? 0.86 : 1) *
+          (mine ? 1.16 : 1) *
+          (1 - squeeze * (0.12 + 0.05 * Math.sin(t * 14 + sp.ph))),
+      );
       o.lookAt(camera.position);
       const q = o.userData.mat.uniforms,
         named = mine && !titleMode;
@@ -2150,6 +2372,10 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     lab,
     labPulse,
     sync,
+    dress,
+    cues,
+    react,
+    party,
     resize,
     cover,
     stage,

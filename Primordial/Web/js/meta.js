@@ -109,23 +109,36 @@
   }
   function forecast(ENG, S, choice, times = 60) {
     const n = S.cells.length || 1,
-      sum = { lost: 0, born: 0, broken: 0, energy: 0, gene: 0 },
-      bad = S.cells.filter((x) => x.bad).length;
+      bad = S.cells.filter((x) => x.bad).length,
+      lost = [],
+      sum = { more: 0, broken: 0, mended: 0, energy: 0, gene: 0, virus: 0 };
+    let immune = false;
     for (let i = 0; i < times; i++) {
       const C = copy(ENG, S, 7919 * i + 13),
-        r = ENG.resolveEvent(C, choice).rep;
-      sum.lost += r.deaths.length;
-      sum.born += r.born;
-      sum.broken += Math.max(0, C.cells.filter((x) => x.bad).length - bad);
+        r = ENG.resolveEvent(C, choice).rep,
+        now = C.cells.filter((x) => x.bad).length,
+        dead = r.deaths.length;
+      lost.push(dead / n);
+      sum.more += Math.max(0, C.cells.length + dead - n);
+      sum.broken += Math.max(0, now - bad);
+      sum.mended += dead ? 0 : Math.max(0, bad - now);
       sum.energy += C.energy - S.energy;
       sum.gene += r.gained.length ? 1 : 0;
+      sum.virus += r.virus ? 1 : 0;
+      immune = immune || (C.immune && !S.immune);
     }
+    lost.sort((a, b) => a - b);
     return {
-      lost: sum.lost / times / n,
-      born: sum.born / times / n,
-      broken: sum.broken / times / n,
+      // what happens in 8 of 10 cases, so one freak roll doesn't scare anybody
+      least: lost[Math.floor(times * 0.1)],
+      most: lost[Math.floor(times * 0.9)],
+      more: sum.more / times,
+      broken: sum.broken / times,
+      mended: sum.mended / times,
       energy: Math.round(sum.energy / times),
       gene: sum.gene / times,
+      virus: sum.virus / times,
+      immune,
     };
   }
 

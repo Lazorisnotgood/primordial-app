@@ -45,6 +45,7 @@
       music: 0.7,
       sfx: 0.8,
       muted: false,
+      buzz: true, // vibration, where the device can
       calm: matchMedia('(prefers-reduced-motion:reduce)').matches,
       open: false,
       agent: true,
@@ -88,6 +89,7 @@
     told = {}, // which of its remarks the player has read
     timers = 0;
   function haptic(k) {
+    if (!D.set.buzz) return;
     try {
       if (inApp) window.webkit.messageHandlers.haptic.postMessage(k);
       else if (navigator.vibrate && !D.set.muted)
@@ -220,7 +222,8 @@
     if ($('ov').classList.contains('hidden')) lastFocus = document.activeElement;
     closer = o.close || null;
     const p = $('pop');
-    p.className = 'card' + (o.wide ? ' wide' : '') + (o.lab ? ' labcard' : '');
+    p.className =
+      'card' + (o.wide ? ' wide' : '') + (o.lab ? ' labcard' : '') + (o.tall ? ' tall' : '');
     $('ov').classList.toggle('labview', !!o.lab);
     $('ov').dataset.stay = o.lab ? '1' : '';
     if (!document.body.classList.contains('docked')) closeDrawer();
@@ -1079,11 +1082,13 @@
     hideInspect();
     closeDrawer();
     const risk = ENG.odds(S).strike,
+      had = { energy: S.energy, k: haveCount() },
       rep = ENG.stepGen(S, a);
     remember();
     bot.acts.push(a);
     low = Math.min(low, S.cells.length);
     W.sync(rep);
+    showOff(rep, had);
     if (a === 'mutate') D.talk.mutate = 1;
     if (rookie) guideMe(rep);
     renderHUD();
@@ -1122,6 +1127,56 @@
       later(() => geneZoom(rep), 900);
     }
   }
+  // Show, don't tell: words that rise from the cells, a wave of light, or water that boils up.
+  const STRESS = {
+    soup: 'Starving',
+    swap: 'Too hot',
+    nitro: 'No nitrogen',
+    oxygen: 'O\u2082 stress',
+    merger: 'O\u2082 stress',
+    together: 'Hunted',
+    land: 'Sunburn',
+    today: 'Antibiotic!',
+  };
+  function showOff(rep, had) {
+    const c = CH[S.ch],
+      k = haveCount(),
+      l = [],
+      say = (text, color, who) => l.push({ text, color, who }),
+      goal = had.k < c.win && k >= c.win;
+    if (goal) say('Goal reached!', '#7df0b4', 'gene');
+    if (rep.died) say(`\u2212${plural(rep.died, 'cell')}`, '#ff9a8a', 'dying');
+    if (rep.got.length && !c.hosts)
+      say(`${plural(rep.got.length, 'gene')} shared`, '#ffa8d2', 'gene');
+    if (rep.virus) say('Virus!', '#dcaaff', 'any');
+    if (rep.act === 'shelter') say('Sheltered', '#a5e2ff', 'any');
+    if (rep.fixed) say(`${rep.fixed} mended`, '#a8f0c8', 'any');
+    if (S.energy > had.energy) say(`+${S.energy - had.energy} energy`, '#ffdf6e', 'any');
+    if (
+      !S.over &&
+      !rep.died &&
+      !c.hosts &&
+      ENG.odds(S).strike >= 0.35 &&
+      S.cells.some((x) => !x.g.has(c.need))
+    )
+      say(STRESS[c.key], '#ffc08a', 'danger');
+    W.cues(l);
+    const loss = rep.died / Math.max(1, S.cells.length + rep.died);
+    if (loss >= 0.15 || rep.pulse || rep.dose) {
+      W.react(false, Math.max(0.45, Math.min(1, loss * 2)));
+      mood('bad');
+    } else if (goal || rep.gained.length) {
+      W.react(true);
+      if (goal) mood('good');
+    }
+  }
+  // the light of the whole scene shifts for a moment
+  function mood(k) {
+    const m = $('mood');
+    m.className = '';
+    void m.offsetWidth;
+    m.className = k;
+  }
   function remember() {
     const c = CH[S.ch],
       gene = c.carrier || c.need;
@@ -1131,38 +1186,99 @@
       kin.set(x.id, k);
     }
   }
+  // What a choice in a crisis risks and brings, measured by playing it 60 times on a copy.
+  function stakes(f, note) {
+    const p = (x) => Math.round(x * 100),
+      n = S.cells.length || 1,
+      many = (x) => plural(Math.max(1, Math.round(x)), 'cell'),
+      risk = [],
+      gain = [];
+    if (f.most > 0.02)
+      risk.push(
+        f.most - f.least > 0.3
+          ? `${p(f.least)}% to ${p(f.most)}% of your cells`
+          : `about ${p((f.least + f.most) / 2)}% of your cells`,
+      );
+    if (f.broken >= 0.5) risk.push(`${many(f.broken)} broken`);
+    if (f.virus > 0.05) risk.push(`${p(f.virus)}% chance of a virus`);
+    if (f.energy < 0) risk.push(`${-f.energy} energy`);
+    if (f.energy > 0) gain.push(`${f.energy} energy`);
+    else if (/\+\d energy/.test(note)) gain.push('no energy, your store is full');
+    if (f.more >= 0.5) gain.push(`${many(f.more)} more`);
+    if (f.mended >= 0.5) gain.push(`${many(f.mended)} mended`);
+    if (f.gene > 0.02) gain.push(`${p(f.gene)}% chance of a new gene`);
+    if (f.immune) gain.push('safe from viruses');
+    const bad = Math.min(
+        1,
+        Math.max(f.most, (f.broken / n) * 0.7, f.virus * 0.6, f.energy < 0 ? 0.12 : 0),
+      ),
+      sure = Math.min(bad, Math.max(f.least, bad > f.most ? bad : 0)),
+      good = Math.min(
+        1,
+        Math.max(f.energy / 4, f.more / n, (f.mended / n) * 1.5, f.gene, f.immune ? 0.8 : 0),
+      );
+    const bar = (cl, name, list, a, b) =>
+      `<div class="stake ${cl}"><em>${name}</em><i aria-hidden="true"><s style="transform:scaleX(${b.toFixed(2)})"></s><u style="transform:scaleX(${a.toFixed(2)})"></u></i><span>${list.join(', ') || 'nothing'}</span></div>`;
+    return bar('risk', 'You risk', risk, sure, bad) + bar('gain', 'You gain', gain, good, good);
+  }
+  // Tap a card to weigh it, then lock it in. Returns nothing, calls f with the choice.
+  function commit(sel, name, f) {
+    const all = [...document.querySelectorAll(sel)],
+      go = $('lock');
+    let at = null;
+    all.forEach((b) => {
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => {
+        SND.sfx('tap');
+        haptic('light');
+        at = b;
+        all.forEach((q) => {
+          q.classList.toggle('sel', q === b);
+          q.setAttribute('aria-pressed', q === b);
+        });
+        go.disabled = false;
+        go.textContent = name;
+      };
+    });
+    go.onclick = () => {
+      if (!at) return;
+      SND.sfx('chime');
+      haptic('success');
+      f(at);
+    };
+  }
   function eventCard() {
-    const e = EVENTS[S.eventKey];
+    const e = EVENTS[S.eventKey],
+      key = S.eventKey;
     if (!e) return;
     SND.sfx('event');
     haptic('heavy');
     show(
-      `${banner('', 'event_' + S.eventKey) || `<div class="hero" style="background:#c2582c">${iconSVG(e.icon, 46, '#fff')}</div>`}<h2>${e.title}</h2><p>${e.text}</p><div class="choices">${['a', 'b'].map((k) => `<button class="choice" data-c="${k}"><b>${e[k].label}</b><span>${chap(e[k].note)}</span></button>`).join('')}</div>${TWISTS[S.eventKey] ? says('murmur', TWISTS[S.eventKey], 'inset') : ''}`,
+      `${banner('', 'event_' + key) || `<div class="hero" style="background:#c2582c">${iconSVG(e.icon, 46, '#fff')}</div>`}<h2>${e.title}</h2><p>${e.text}</p><div class="choices">${['a', 'b'].map((k) => `<button class="choice" data-c="${k}"><b>${e[k].label}</b><span class="sr">${chap(e[k].note)}</span>${stakes(META.forecast(ENG, S, k), e[k].note)}</button>`).join('')}</div>${TWISTS[key] ? says('murmur', TWISTS[key], 'inset') : ''}${lore('In real life', `<p>${e.learn}</p>`)}<button class="ok" id="lock" disabled>Choose one</button>`,
+      { tall: true },
     );
-    document.querySelectorAll('[data-c]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          SND.sfx('tap');
-          const r = ENG.resolveEvent(S, b.dataset.c);
-          remember();
-          low = Math.min(low, S.cells.length);
-          if (S.immune) award('memory');
-          W.sync(r.rep);
-          renderHUD();
-          $('why').innerHTML = P(e.icon, '#ffb27a', r.text) + botSay(r.rep, ENG.odds(S).strike);
-          W.resize();
-          dock();
-          if (r.rep.gained.length) SND.sfx('gene');
-          if (r.rep.deaths.length) SND.sfx('death', r.rep.deaths.length);
-          show(
-            `<h2>${e[b.dataset.c].label}</h2><p>${r.text}</p>${lore('In real life', `<p>${e.learn}</p>`)}<button class="ok" id="go">Carry on</button>`,
-          );
-          on('go', () => {
-            hide();
-            overhear({ event: 1, got: [], gained: [] });
-          });
-        }),
-    );
+    commit('[data-c]', 'Do it', (b) => {
+      const had = { energy: S.energy, k: haveCount() },
+        r = ENG.resolveEvent(S, b.dataset.c);
+      remember();
+      low = Math.min(low, S.cells.length);
+      if (S.immune) award('memory');
+      hide();
+      W.sync(r.rep);
+      showOff({ ...r.rep, died: r.rep.deaths.length }, had);
+      renderHUD();
+      $('why').innerHTML =
+        P(e.icon, '#ffb27a', `<b>${e[b.dataset.c].label}.</b> ${r.text}`) +
+        botSay(r.rep, ENG.odds(S).strike);
+      W.resize();
+      dock();
+      if (r.rep.gained.length) SND.sfx('gene');
+      if (r.rep.deaths.length) {
+        SND.sfx('death', r.rep.deaths.length);
+        haptic('warning');
+      }
+      overhear({ event: 1, got: [], gained: [] });
+    });
   }
 
   // ---------- eras ----------
@@ -1324,6 +1440,17 @@
       .forEach((b) => (b.onclick = () => f(list[+b.dataset.o], b)));
   const optList = (l) =>
     `<div class="choices ${l[0][3] ? 'moves2' : ''}">${l.map((o, i) => `<button class="choice" data-o="${i}">${o[3] ? `<i class="ic">${iconSVG(OPT_ICON[o[0]] || 'phage', 24, '#fff')}</i>` : ''}<b>${o[0]}</b>${o[3] ? `<span>${o[3]}</span>` : ''}</button>`).join('')}</div>`;
+  // Being very sure pays double and costs as much when wrong, so it is only worth it above two in three.
+  const betRow = () =>
+    `<h3 class="ask">How sure are you?</h3><div class="bets" role="group" aria-label="How sure are you?">${[
+      ['Fairly sure', 0.5, 0],
+      ['Very sure', 1, 1],
+    ]
+      .map(
+        ([n, up, down], k) =>
+          `<button data-bet="${k}" class="${k ? '' : 'sel'}" aria-pressed="${!k}"><b>${n}</b><span class="gain"><i aria-hidden="true"><u style="transform:scaleX(${up})"></u></i>Right: +${up} impact</span><span class="risk"><i aria-hidden="true"><u style="transform:scaleX(${down})"></u></i>Wrong: ${down ? '\u2212' + down + ' impact' : 'nothing lost'}</span></button>`,
+      )
+      .join('')}</div>`;
   // The first visit is the classic experiment that settles the chapter's rumor. Coming back brings the phage-era dilemma,
   // and after that they take turns with other conditions, so the answer can't simply be remembered.
   function experiment(i) {
@@ -1344,6 +1471,10 @@
       opts = ENG.shuffle([...v.opts], R),
       sub = `<div class="sub">${iconSVG('flask', 17, '#7a4fd0')} Chapter ${i + 1} of ${CH.length}, the lab</div>`,
       q = CHAPTERS[i];
+    // a paper is only at stake the first time a hypothesis holds up
+    const stake = !D.publications.some(
+      (p) => p.kind === 'lab' && p.ch === i && p.trait === (c ? 'classic' : 'dilemma'),
+    );
     toLab();
     const back = () => leaveLab(i);
     const skip = D.lab.found[k]
@@ -1354,12 +1485,24 @@
       if (!c) D.lab.last[k] = w;
       save();
       show(
-        `${sub}<h2>${L.title}</h2>${figure(L.fig, 'slim')}<p>${v.setup}</p><h3 class="ask">${v.q}</h3>${optList(opts)}`,
+        `${sub}<h2>${L.title}</h2>${figure(L.fig, 'slim')}<p>${v.setup}</p><h3 class="ask">${v.q}</h3>${optList(opts)}${stake ? betRow() : ''}<button class="ok" id="lock" disabled>Choose a hypothesis</button>`,
         { lab: true, close: back },
       );
-      pickCard(opts, (o) => {
+      let bold = false;
+      document.querySelectorAll('[data-bet]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            SND.sfx('tap');
+            bold = b.dataset.bet === '1';
+            document.querySelectorAll('[data-bet]').forEach((q) => {
+              q.classList.toggle('sel', q === b);
+              q.setAttribute('aria-pressed', q === b);
+            });
+          }),
+      );
+      commit('[data-o]', 'Run the experiment', (b) => {
         SND.sfx('data');
-        labResult(i, c, o, R);
+        labResult(i, c, opts[+b.dataset.o], R, stake && bold);
       });
     };
     if (won(i)) return D.talk.lab ? decide() : firstLab(i, decide);
@@ -1383,12 +1526,14 @@
       m = Math.max(...b.map((x) => x[1]), 1);
     return `<figure class="bars"><figcaption>${ch.t}</figcaption>${b.map(([n, v]) => `<div><span>${n}</span><i><u style="width:${(v / m) * 100}%"></u></i><b>${v}</b></div>`).join('')}<small>${ch.note || 'Example numbers that show the published pattern'}</small></figure>`;
   }
-  function labResult(i, c, o, R) {
+  function labResult(i, c, o, R, bold) {
     const k = CH[i].key,
       L = caseOf(k, c),
       ok = !!o[1];
     mode.lab = { ch: i, ok, c };
     if (ok) D.lab.ok[k] = 1;
+    const slip = bold && !ok && impact() > 0;
+    if (slip) D.slips++;
     save();
     setTimeout(() => W.labPulse(ok), 60);
     if (ok) SND.sfx('gene');
@@ -1401,11 +1546,14 @@
       : ok
         ? `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(LAB[k].edge)} You also get an extra branch to choose from if you win.</span></div>`
         : `<div class="goalbox">${iconSVG('atp', 24, '#8a5d00')}<span>Your first try at this chapter starts with 1 less energy. Being wrong is how most experiments end, and it still taught you something.</span></div>`;
-    const done = `<div class="logged">${iconSVG('check', 18, '#13694f')} Logged in your notebook</div><div class="fact"><h3>${L.name}</h3>${T(L.found)}<small class="src">${L.src}</small></div>${gain}<button class="ok" id="go">${won(i) ? 'Back to the cells' : 'On to the simulation'}</button>`;
+    const bet = slip
+      ? '<p class="sub">You were very sure, so this costs 1 point of impact. Being sure and being right are two things.</p>'
+      : '';
+    const done = `<div class="logged">${iconSVG('check', 18, '#13694f')} Logged in your notebook</div><div class="fact"><h3>${L.name}</h3>${T(L.found)}<small class="src">${L.src}</small></div>${gain}${bet}<button class="ok" id="go">${won(i) ? 'Back to the cells' : 'On to the simulation'}</button>`;
     if (ok) {
       show(head + bars + done, { lab: true, close: () => leaveLab(i) });
       logFound(k, c);
-      const paper = publishLab(i, c, L);
+      const paper = publishLab(i, c, L, bold);
       on('go', () => (paper ? review(paper, () => fromLab(i), true) : fromLab(i)));
       return;
     }
@@ -1587,29 +1735,76 @@
     if (ci === 0 && early) experiment(ci);
     else cliffhanger(ci, ci === CH.length - 1 ? plan : branch);
   }
-  // Between chapters the family splits, and you follow one branch.
+  // Between chapters the family splits, and you follow one branch. Tapping one shows it on the living cells.
+  const BRANCH_ICON = {
+    careful: 'check',
+    risky: 'mutate',
+    battery: 'atp',
+    grabber: 'share',
+    memory: 'virus',
+    coat: 'shelter',
+    twins: 'grow',
+    hardy: 'shield',
+    crowd: 'glue',
+  };
+  const BRANCH_LOOK = {
+    careful: 'A steady, clear light around the DNA',
+    risky: 'A restless pink light inside',
+    battery: 'Gold grains full of energy',
+    grabber: 'Long hairs that catch loose DNA',
+    memory: 'A violet row of saved virus pieces',
+    coat: 'A thick second skin',
+    twins: 'Two tails, faster, with a wake',
+    hardy: 'A tough green skin',
+    crowd: 'Slime that holds the family together',
+  };
+  // the colony that just won, or a stand-in when the player comes back later
+  function family() {
+    if (S && S.over === 'win' && S.ch === ci && S.cells.length) return S;
+    const q = ENG.startChapter(ci, ENG.makeRng(7), { noEvents: true, traits: mode.traits });
+    ENG.stepGen(q, 'grow');
+    ENG.stepGen(q, 'grow');
+    q.cells.forEach((x) => {
+      x.bad = false;
+      x.g.add(CH[ci].need);
+    });
+    q.gen = 0;
+    return q;
+  }
   function branch() {
     toLab();
+    S = family();
+    S.traits = mode.traits;
+    W.buildEra(S);
     const next = ci + 1,
       bonus = !!(mode.lab && mode.lab.ch === ci && mode.lab.ok),
       offer = ENG.traitOffer(mode.traits, Math.random, bonus ? 4 : 3);
     show(
-      `<div class="hero" style="background:#24597d">${iconSVG('lineage', 48, '#fff')}</div><h2>Your family splits up</h2><p>Over millions of years, different branches became good at different things. <b>Which branch do you follow?</b></p>${bonus ? '<p class="sub">Your supported hypothesis earned you a fourth choice.</p>' : ''}<div class="choices">${offer
-        .map((k) => {
-          const t = TRAITS[k];
-          return `<button class="choice" data-t="${k}"><b>${t.name}</b><span class="up">+ ${chap(t.up)}</span><span class="down">− ${chap(t.down)}</span><i>${t.real}</i></button>`;
-        })
-        .join('')}</div>`,
+      `<h2>Your family splits up</h2><p class="beat">Different branches became good at different things. <b>Which one do you follow?</b></p>${bonus ? '<p class="sub">Your supported hypothesis earned you a fourth choice.</p>' : ''}<div class="draft n${offer.length}">${offer
+        .map(
+          (k) =>
+            `<button data-t="${k}"><i>${iconSVG(BRANCH_ICON[k], 30, '#fff')}</i><b>${TRAITS[k].name}</b></button>`,
+        )
+        .join(
+          '',
+        )}</div><div class="about" role="status"><p class="sub">Tap one to see it on your cells.</p></div><button class="ok" id="lock" disabled>Choose a branch</button>`,
+      { tall: true },
     );
-    document.querySelectorAll('[data-t]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          SND.sfx('shelter');
-          mode.traits = [...mode.traits, b.dataset.t];
-          saveRun(next);
-          begin(next);
-        }),
-    );
+    commit('[data-t]', 'Follow this branch', (b) => {
+      mode.traits = [...mode.traits, b.dataset.t];
+      saveRun(next);
+      begin(next);
+    });
+    document.querySelectorAll('[data-t]').forEach((b) => {
+      const pick = b.onclick,
+        t = TRAITS[b.dataset.t];
+      b.onclick = () => {
+        pick();
+        W.dress([...mode.traits, b.dataset.t]);
+        $('pop').querySelector('.about').innerHTML =
+          `<p class="look">${BRANCH_LOOK[b.dataset.t]}</p><p class="up">+ ${chap(t.up)}</p><p class="down">\u2212 ${chap(t.down)}</p><small>${t.real}</small>`;
+      };
+    });
   }
   function eraLose() {
     const c = CH[ci],
@@ -2165,7 +2360,7 @@
     climb();
     return fresh;
   }
-  function publishLab(i, c, L) {
+  function publishLab(i, c, L, bold) {
     const k = CH[i].key,
       p = JOURNAL.publish(D, PAPERS, {
         kind: 'lab',
@@ -2177,6 +2372,7 @@
         date: today(),
         title: L.name,
         after: L.src,
+        bold: bold ? 1 : null,
         bars: L.chart.bars.slice(0, 6).map(([n, v]) => [n, v]),
       });
     if (p) news('creds');
@@ -2213,10 +2409,12 @@
         () => SND.sfx('data'),
         () => {},
         () => {
-          SND.sfx('win');
+          SND.sfx('stamp');
           haptic('heavy');
+          W.party();
         },
         () => {
+          SND.sfx('badge');
           $('pop').querySelector('.after').hidden = false;
           $('go').hidden = false;
           $('go').focus({ preventScroll: true });
@@ -2377,7 +2575,7 @@
     const s = D.set;
     show(
       `<h2>Settings</h2><label class="set">Music<input type="range" id="vm" min="0" max="1" step=".05" value="${s.music}" aria-valuetext="${pct(s.music)}"><span class="vol" aria-hidden="true">${pct(s.music)}</span></label><label class="set">Sound effects<input type="range" id="vs" min="0" max="1" step=".05" value="${s.sfx}" aria-valuetext="${pct(s.sfx)}"><span class="vol" aria-hidden="true">${pct(s.sfx)}</span></label>
-  <label class="set"><span>Calm mode<small>No screen shake, camera drift or moving pictures</small></span><input type="checkbox" id="calm" ${s.calm ? 'checked' : ''}></label><label class="set"><span>Open every chapter<small>Handy for teachers</small></span><input type="checkbox" id="open" ${s.open ? 'checked' : ''}></label>
+  <label class="set"><span>Calm mode<small>No screen shake, camera drift or moving pictures</small></span><input type="checkbox" id="calm" ${s.calm ? 'checked' : ''}></label><label class="set"><span>Vibration<small>Short taps on phones that support it</small></span><input type="checkbox" id="buzz" ${s.buzz ? 'checked' : ''}></label><label class="set"><span>Open every chapter<small>Handy for teachers</small></span><input type="checkbox" id="open" ${s.open ? 'checked' : ''}></label>
   <div class="set" style="display:block">Difficulty for new games<div class="seg">${LEVELS.map(
     (k) =>
       `<button data-d="${k}" class="${s.diff === k ? 'sel' : ''}" aria-pressed="${s.diff === k}">${DIFF[k].name}</button>`,
@@ -2407,6 +2605,11 @@
       W.calm(s.calm);
       MOVE.calm(s.calm);
       save();
+    };
+    $('buzz').onchange = (e) => {
+      s.buzz = e.target.checked;
+      save();
+      haptic('light');
     };
     $('open').onchange = (e) => {
       s.open = e.target.checked;

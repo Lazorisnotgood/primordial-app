@@ -3093,6 +3093,193 @@ kbd {
   color: #13694f;
 }
 
+/* ---- weighing a choice ---- */
+.stake {
+  display: grid;
+  grid-template-columns: 4.7em 72px 1fr;
+  gap: 1px 9px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.stake em {
+  font-style: normal;
+  color: #4d6779;
+}
+.choice .stake i,
+.bets i {
+  position: relative;
+  display: block;
+  height: 9px;
+  margin: 0;
+  border-radius: 9px;
+  background: #e4e9ea;
+  overflow: hidden;
+}
+.stake s,
+.stake u,
+.bets u {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  background: #1b8a72;
+}
+.stake.risk u,
+.bets .risk u {
+  background: #cf4a3a;
+}
+.stake.risk s {
+  background: repeating-linear-gradient(115deg, #e59a8f 0 4px, #f3cfc8 4px 8px);
+}
+.choice .stake span {
+  margin: 0;
+  line-height: 1.15;
+  color: var(--navy);
+}
+.choice .stake.risk span {
+  color: #a03434;
+}
+.choice .stake.gain span {
+  color: #13694f;
+}
+.choice.sel,
+.bets .sel,
+.draft .sel {
+  border-color: var(--teal);
+  background: #eaf7f1;
+  box-shadow: 0 0 0 2px var(--teal);
+}
+.bets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 9px;
+}
+.bets button {
+  padding: 10px 12px;
+  border: 2px solid #cfdbe0;
+  border-radius: 17px;
+  background: #fff;
+  color: var(--navy);
+  text-align: left;
+}
+.bets b {
+  display: block;
+  font: 800 1.12rem/1.2 var(--game);
+}
+.bets span {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.bets i {
+  height: 7px;
+  margin-bottom: 3px;
+}
+.bets .gain {
+  color: #13694f;
+}
+.bets .risk {
+  color: #a03434;
+}
+.ok:disabled {
+  background: #a9b8b9;
+  box-shadow: 0 5px 0 #8b9b9d;
+  cursor: default;
+}
+.draft {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin-top: 14px;
+}
+.draft.n4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+.draft button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 4px 10px;
+  border: 2px solid #cfdbe0;
+  border-radius: 17px;
+  background: #fff;
+  color: var(--navy);
+  font: 800 1.02rem/1.08 var(--game);
+}
+.draft i {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #24597d;
+}
+.draft .sel i {
+  background: #1b8a72;
+}
+.about {
+  min-height: 8.6em;
+  margin-top: 12px;
+  text-align: left;
+}
+.about p {
+  margin: 3px 0;
+  font-weight: 800;
+}
+.about .look {
+  font: 800 1.12rem/1.2 var(--game);
+}
+.about .up {
+  color: #13694f;
+}
+.about .down {
+  color: #a03434;
+}
+.about .sub {
+  text-align: center;
+}
+#mood {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+#mood.good {
+  background: radial-gradient(ellipse at 50% 45%, rgba(125, 240, 180, 0.34), transparent 70%);
+  animation: mood 1.9s ease-out;
+}
+#mood.bad {
+  background: radial-gradient(ellipse at 50% 45%, rgba(20, 2, 6, 0.1), rgba(120, 16, 20, 0.62));
+  animation: mood 1.7s ease-out;
+}
+@keyframes mood {
+  18% {
+    opacity: 1;
+  }
+}
+
+/* cards with a choice may take a little more of the screen, and their picture a little less */
+@media (orientation: portrait) {
+  .card.tall {
+    max-height: min(100%, max(70%, 430px));
+  }
+  .card.tall:not(.labcard) > .pic img {
+    aspect-ratio: 4/1;
+  }
+}
+@media (max-width: 420px) {
+  .meters .lab {
+    gap: 4px;
+    font-size: 0.86rem;
+  }
+}
+
 /* ---- short beats, and the rest behind a tap ---- */
 .beat {
   font: 700 1.16rem/1.3 var(--game);

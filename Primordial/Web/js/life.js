@@ -206,7 +206,7 @@ vec3 shape(vec3 p,vec3 n){ float a=sin(p.x*2.1+ph*3.)*sin(p.y*2.3+ph*5.)+.6*sin(
   const CELL_V = `${SHAPE}
 varying vec3 vN,vV,vP,vQ; void main(){ vec3 q=shape(position,normal); vP=position; vQ=q; vec4 mv=modelViewMatrix*vec4(q,1.);
  vN=normalMatrix*normal; vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`;
-  const CELL_F = `precision highp float; uniform sampler2D inner; uniform vec3 col,rim,lit,haze,tone; uniform float t,ph,rod,dull,flash,alpha,brk,coat,glowing,spark,scar,ridge,fog,zoom,food,band;
+  const CELL_F = `precision highp float; uniform sampler2D inner; uniform vec3 col,rim,lit,haze,tone; uniform vec3 core; uniform float t,ph,rod,dull,flash,alpha,brk,coat,glowing,spark,scar,ridge,fog,zoom,food,band,grains,spacer;
 varying vec3 vN,vV,vP,vQ;
 vec2 rot(vec2 p,float a){ float c=cos(a),s=sin(a); return vec2(c*p.x-s*p.y,s*p.x+c*p.y); }
 void main(){ vec3 N=normalize(vN),V=normalize(vV); float nv=max(dot(N,V),0.),f=1.-nv,d=length(vV);
@@ -230,6 +230,11 @@ void main(){ vec3 N=normalize(vN),V=normalize(vV); float nv=max(dot(N,V),0.),f=1
  for(int i=0;i<6;i++){ float a=float(i)*1.05+ph+t*.05*still; vec2 m=rot(vQ.xy-vec2(cos(a),sin(a))*(.66+.04*sin(ph*9.+float(i)*4.)),a*1.7); float e=length(m*vec2(1.,1.9)); vec3 o=mix(vec3(1.,.42,.1),vec3(1.,.8,.45),smoothstep(.16,.0,e)+.25*sin(m.x*70.)); c=mix(c,o,smoothstep(.17,.13,e)*(1.-dull*.7)); c+=vec3(1.,.45,.12)*smoothstep(.34,.1,e)*.22*(1.-dull); }
  #endif
  if(spark>0.){ float s=length(vQ.xy-vec2(.24,-.1)); c+=vec3(1.,.74,.36)*spark*(exp(-s*s*60.)*(1.7+.3*sin(t*2.1))+exp(-s*s*9.)*.42); }
+ #ifdef LOOK
+ c+=core*(dna*.75+.2*nv*nv*nv)*(1.-dull*.7);
+ for(int i=0;i<5;i++){ float a=float(i)*1.256+ph*3.; vec2 m=vQ.xy-vec2(cos(a)*(.5+rod*.6),sin(a)*.47); float e=length(m); c=mix(c,vec3(1.,.7,.2)+.5*smoothstep(.07,.0,length(m-vec2(-.03,.03))),smoothstep(.13,.1,e)*.92*grains*(1.-dull*.5)); }
+ for(int i=0;i<6;i++){ vec2 m=rot(vQ.xy,ph)-vec2(-.42+float(i)*.165,-.24); c=mix(c,mod(float(i),2.)<.5?vec3(1.,.6,1.):vec3(.52,.3,1.),smoothstep(1.,.8,max(abs(m.x)*15.,abs(m.y)*8.))*spacer*.9); }
+ #endif
  #ifdef BAND
  c=mix(c,vec3(1.,.68,.3),smoothstep(.11,.07,abs(vQ.x-.12+.12*vQ.y*vQ.y))*smoothstep(.62,.56,abs(vQ.y))*.85);
  #endif
@@ -316,7 +321,7 @@ attribute vec2 blade; uniform float len; varying float vK; varying float vD; voi
       vertexShader: CELL_V,
       fragmentShader: CELL_F,
       defines: Object.fromEntries(
-        ['euk', 'far', 'ridge', 'food', 'scar', 'band']
+        ['euk', 'far', 'ridge', 'food', 'scar', 'band', 'look']
           .filter((k) => o[k])
           .map((k) => [k.toUpperCase(), 1]),
       ),
@@ -350,6 +355,9 @@ attribute vec2 blade; uniform float len; varying float vK; varying float vD; voi
         zoom: V(o.zoom || 1),
         food: V(o.food || 0),
         band: V(1),
+        core: V(o.core ? o.core.clone() : new THREE.Color(0)),
+        grains: V(o.grains || 0),
+        spacer: V(o.spacer || 0),
         alpha: V(o.alpha == null ? 0.5 : o.alpha),
       },
     });
@@ -410,9 +418,35 @@ attribute vec2 blade; uniform float len; varying float vK; varying float vD; voi
       }),
     );
 
+  // ---------- what a branch does to a cell ----------
+  // core: the color of the light around the DNA. grains: gold energy stores. spacer: a row of kept virus pieces.
+  const LOOKS = {
+    careful: { core: '#7fd4ff' },
+    risky: { core: '#ff4fc8', flicker: 1 },
+    battery: { grains: 1 },
+    grabber: { fur: 0.42 },
+    memory: { spacer: 1 },
+    coat: { coat: 0.8 },
+    twins: { tails: 2, speed: 1.6 },
+    hardy: { rimHue: 0.33 },
+    crowd: {},
+  };
+  const lookOf = (traits = []) => {
+    const l = Object.assign({}, ...traits.map((k) => LOOKS[k])),
+      core = traits.map((k) => (LOOKS[k] || {}).core).filter(Boolean);
+    l.core = new THREE.Color(0);
+    core.forEach((c) => l.core.add(new THREE.Color(c)));
+    return l;
+  };
+
   // ---------- cells ----------
   // o.rod: how long. o.euk: a bigger cell with a nucleus and power stations. o.fur: long hairs all around.
   function makeCell(hue, o = {}) {
+    const kind = o.traits && o.traits.length ? lookOf(o.traits) : null;
+    if (kind) {
+      const { tails, ...l } = kind;
+      o = { ...o, ...l, look: 1, tails: tails && !o.up ? Math.max(tails, o.tails || 0) : o.tails };
+    }
     const g = new THREE.Group(),
       spin = new THREE.Group(),
       mat = skin(hue, o.sat == null ? 0.72 : o.sat, o),
@@ -476,6 +510,9 @@ attribute vec2 blade; uniform float len; varying float vK; varying float vD; voi
       lean,
       ph: rnd(0, 6),
       kind: '',
+      coat: o.coat || 0,
+      speed: o.speed || 1,
+      flicker: o.flicker ? o.core : null,
     };
     return g;
   }
@@ -502,8 +539,13 @@ attribute vec2 blade; uniform float len; varying float vK; varying float vD; voi
     near(q.dull, bad ? 0.9 : scared ? 0.42 : 0);
     near(q.dent, bad ? 0.5 : 0);
     near(q.brk, bad ? 1 : 0);
-    near(q.coat, rest ? 1 : 0);
-    u.go.value = bad || rest ? 0.08 : scared ? 1.8 : 1;
+    near(q.coat, rest ? 1 : u.coat);
+    u.go.value = bad || rest ? 0.08 : scared ? 1.8 : u.speed;
+    // risky copiers never sit still inside. A slow pulse, well below anything that could bother the eyes
+    if (u.flicker)
+      q.core.value
+        .copy(u.flicker)
+        .multiplyScalar(calm ? 0.85 : 0.75 + 0.35 * Math.sin(t * 5 + u.ph));
     q.flash.value *= 0.9;
     const roll = bad
       ? 0.5 + Math.sin(t * 0.4 + u.ph) * 0.15
