@@ -335,7 +335,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     scene.add(sky, envGroup, actorGroup, fxGroup);
     LIFE.init();
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', () => resize());
     cv.addEventListener('webglcontextlost', (e) => e.preventDefault());
     // drag to look, tap to inspect, wheel or pinch to zoom
     const pts = new Map();
@@ -396,23 +396,41 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   }
   const clampZ = (z) => Math.max(0.55, Math.min(1.25, z));
   let pr = 1;
-  function resize() {
+  function resize(glide) {
     if (!renderer) return;
     const w = window.innerWidth,
       h = window.innerHeight;
-    renderer.setSize(w, h, false);
+    if (glide !== true) renderer.setSize(w, h, false);
+    aim = null;
     const aspect = w / h;
     camera.aspect = aspect;
     sky.material.uniforms.aspect.value = aspect;
     // keep the play area's width in view on tall phones; use a normal lens on wide screens
-    const vf =
-      aspect < 1.15
-        ? (2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / aspect) * 180) / Math.PI
-        : 44;
+    const free = (w - room.right) / h, // what a card on the right leaves over
+      vf =
+        free < 1.15 ? (2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / free) * 180) / Math.PI : 44;
     // shift and widen the picture so the action sits between the top and bottom panels
-    const topH = titleMode ? h * 0.3 : storyMode ? h * 0.06 : $('top').offsetHeight,
-      side = $('bottom').offsetTop <= 0 && !titleMode && !storyMode,
-      botH = titleMode ? h * 0.3 : storyMode ? h * 0.52 : side ? 0 : $('bottom').offsetHeight;
+    const card = room.right || room.bottom,
+      low = titleMode && !card && w > h && h <= 520, // sideways phones have the title menu on the left
+      topH = titleMode
+        ? card || low
+          ? h * 0.05
+          : h * 0.3
+        : storyMode
+          ? h * 0.06
+          : room.right || (room.bottom && h <= 620) // short screens hide the goal behind a card
+            ? h * (room.right ? 0.12 : 0.03)
+            : $('top').offsetHeight,
+      side = $('bottom').offsetTop <= 0 && !titleMode && !storyMode && !card,
+      botH = card
+        ? Math.min(room.bottom || h * 0.12, h - topH - 60)
+        : titleMode
+          ? h * (low ? 0.1 : 0.3)
+          : storyMode
+            ? h * 0.52
+            : side
+              ? 0
+              : $('bottom').offsetHeight;
     // in the lab the card sits low (or to the right on wide screens) and the phage gets the rest
     if (labMode) {
       const wide = w > h;
@@ -456,16 +474,38 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     const sideFit = side
       ? (2 * Math.atan(((6.6 / CAM.base.distanceTo(CAM.target)) * h) / (w * 0.45)) * 180) / Math.PI
       : 0;
-    camera.fov = Math.min(84, Math.max(38, vf, fit, sideFit));
     const centerY = topH + (h - topH - botH) / 2;
-    camera.setViewOffset(
+    aim = {
       w,
       h,
-      side ? Math.round(w * 0.27) : document.body.classList.contains('docked') ? 175 : 0,
-      Math.round(h / 2 - centerY),
-      w,
-      h,
-    );
+      fov: Math.min(84, Math.max(38, vf, fit, sideFit)),
+      x: room.right
+        ? room.right / 2
+        : side
+          ? w * 0.27
+          : low
+            ? -w * 0.23
+            : document.body.classList.contains('docked')
+              ? 175
+              : 0,
+      y: h / 2 - centerY,
+    };
+    if (!glide || !lens || calm) lens = { ...aim };
+    setLens();
+  }
+  // The part of the screen that a card covers. The camera glides to frame the cells in the rest.
+  const room = { right: 0, bottom: 0 };
+  let aim = null,
+    lens = null;
+  function cover(right, bottom) {
+    if (Math.abs(right - room.right) + Math.abs(bottom - room.bottom) < 2) return;
+    room.right = right;
+    room.bottom = bottom;
+    if (S) resize(true);
+  }
+  function setLens() {
+    camera.fov = lens.fov;
+    camera.setViewOffset(aim.w, aim.h, Math.round(lens.x), Math.round(lens.y), aim.w, aim.h);
     camera.updateProjectionMatrix();
   }
   function clearGroup(g) {
@@ -1336,8 +1376,78 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     });
   }
 
+  // ---------- from one scene to the next ----------
+  // A new scene is built within one frame. The last look at the old one stays on top as a picture and fades away.
+  // It is copied right after drawing, so the 3D canvas doesn't have to keep its picture (preserveDrawingBuffer is slow).
+  let veiled = -1e9;
+  // Phones take the graphics memory away now and then. Until it is back, nothing can be drawn.
+  const gone = () => renderer.getContext().isContextLost();
+  function veil() {
+    const now = performance.now(),
+      c = $('fade');
+    if (!renderer || !S || resting || gone() || now - veiled < 250) return; // two changes at once are one change
+    veiled = now;
+    renderer.render(scene, camera);
+    c.width = innerWidth;
+    c.height = innerHeight;
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0, c.width, c.height);
+    c.className = '';
+    void c.offsetWidth;
+    c.className = 'go';
+  }
+  // A photograph of the colony, w by h pixels, with a camera of its own that frames the family.
+  // Drawing, copying and putting the old size back happen in one go, so nobody sees it and the copy is never empty.
+  function shot(w, h) {
+    if (!renderer || !S || gone()) return null;
+    const me = [...sprites.values()].filter((s) => !s.die).map((s) => s.obj.position); // plants and giant cells too
+    if (!me.length) return null;
+    const cam = new THREE.PerspectiveCamera(32, w / h, 0.1, 300),
+      mid = me.reduce((a, p) => a.add(p), V3(0, 0, 0)).multiplyScalar(1 / me.length),
+      dir = camera.position.clone().sub(CAM.target).normalize(),
+      look = (d) => {
+        cam.position.copy(mid).addScaledVector(dir, d);
+        cam.lookAt(mid);
+        cam.updateMatrixWorld();
+        cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      },
+      up = Math.tan((cam.fov * Math.PI) / 360),
+      q = V3(0, 0, 0);
+    look(10);
+    // how far back every single cell needs the camera. The farthest tenth may leave the frame
+    const need = me
+        .map((p) => {
+          q.copy(p).applyMatrix4(cam.matrixWorldInverse);
+          return Math.max(Math.abs(q.x) / cam.aspect, Math.abs(q.y)) / up + q.z + 10;
+        })
+        .sort((a, b) => a - b),
+      far = need[Math.floor((need.length - 1) * 0.9)] + (cellRadius() * 1.5) / up,
+      hide = [fxGroup, star && star.tag].filter((o) => o && o.visible),
+      sky1 = sky.material.uniforms.aspect,
+      old = sky1.value,
+      c = document.createElement('canvas');
+    look(Math.max(8, far));
+    c.width = w;
+    c.height = h;
+    hide.forEach((o) => (o.visible = false));
+    sky1.value = w / h;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    renderer.render(scene, cam);
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    hide.forEach((o) => (o.visible = true));
+    sky1.value = old;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.render(scene, camera);
+    return c;
+  }
+  function pull(k) {
+    CAM.tZoom = k;
+  }
+
   // ---------- era build / sync ----------
   function lab() {
+    veil();
     S = { ch: 0, gen: 0, cells: [], hosts: [] };
     eraToken++;
     titleMode = true;
@@ -1415,9 +1525,13 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   }
 
   function buildEra(state, o = {}) {
+    veil();
     S = state;
     eraToken++;
+    looks = S.traits || [];
+    squeeze = 0;
     titleMode = !!o.title;
+    honor = (titleMode && o.honor) || null;
     storyMode = !!o.story;
     labMode = false;
     labRig = null;
@@ -1436,7 +1550,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     shake = 0;
     CAM.tYaw = CAM.yaw = 0;
     CAM.tPitch = CAM.pitch = 0;
-    CAM.zoom = 1.5;
+    CAM.zoom = calm ? 1 : o.title ? 0.84 : 1.35; // into the family for a chapter, back out for the menu
     CAM.tZoom = 1;
     BOUNDS = { x: [-5, 5], y: [1, 6.8], z: [-2, 2] };
     if (key === 'land') {
@@ -1446,6 +1560,11 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     ENV[key]();
     backdrop(S.ch);
     star = { id: null, tag: null };
+    // the title screen remembers: the higher the rank, the more light in the water
+    motes =
+      honor && honor.place
+        ? particles(honor.place * 16, [-7, 7, 0.4, 8, -3, 3], '#ffd98a', 0.34, 0.8)
+        : null;
     if (!titleMode) {
       star.tag = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -1483,6 +1602,8 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       predator = LIFE.makePredator();
       actorGroup.add(predator);
     }
+    slime = wake = null; // the old ones went with the old scene
+    extras();
     sync(null);
     if (storyMode) {
       zoom(o.view, true);
@@ -1500,6 +1621,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     const r = (k) => (((Math.sin(id * 12.9898 + k * 78.233) * 43758.5453) % 1) + 1) % 1;
     if (key === 'together')
       return LIFE.makeCell(0.755 + r(1) * 0.02, {
+        traits: looks,
         euk: 1,
         far: 1,
         collar: 1,
@@ -1511,6 +1633,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       });
     const rods = key === 'land' || key === 'today';
     return LIFE.makeCell(HUE_ME + r(1) * 0.035 - 0.012, {
+      traits: looks,
       far: 1,
       scar: S.ch > 5,
       rod: rods ? 0.5 + r(2) * 0.35 : 0.06 + r(2) * 0.34,
@@ -1519,8 +1642,198 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       l: 0.42 + r(4) * 0.08,
     });
   }
+  // Close Living wraps the family in slime, Fast Dividers leave a wake. One of each for the whole family is cheap.
+  function extras() {
+    if (slime) envGroup.remove(slime);
+    if (wake) envGroup.remove(wake);
+    slime = wake = null;
+    if (looks.includes('crowd')) {
+      slime = glow(new THREE.Color('#8ff0dc'), 0, 9);
+      slime.renderOrder = 0;
+      slime.material.blending = THREE.NormalBlending; // light alone doesn't show against bright water
+      envGroup.add(slime);
+    }
+    if (looks.includes('twins'))
+      wake = particles(70, [-1, 1, -30, -29, 0, 1], '#9ff0ff', 0.2, 0.75);
+  }
+  // Show other branches on the same cells, at once.
+  function dress(traits) {
+    looks = traits;
+    extras();
+    for (const [id, sp] of sprites) {
+      if (sp.kind !== 'me' || sp.die) continue;
+      const obj = bornCell(CH[S.ch].key, id);
+      obj.position.copy(sp.obj.position);
+      obj.userData.cellId = id;
+      obj.userData.mat.uniforms.flash.value = calm ? 0 : 0.5;
+      actorGroup.remove(sp.obj);
+      sp.obj.traverse((n) => n.material && !n.material._shared && n.material.dispose());
+      actorGroup.add(obj);
+      sp.obj = obj;
+    }
+  }
+
+  // ---------- what just happened, right where it happened ----------
+  const cueTex = (text, color) =>
+    memo('q_' + text + color, () => {
+      const [c, g] = canvas(512, 112);
+      g.font = "800 62px 'Baloo 2', Nunito, sans-serif";
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 15;
+      g.strokeStyle = 'rgba(5,18,28,.88)';
+      g.strokeText(text, 256, 60);
+      g.fillStyle = color;
+      g.fillText(text, 256, 60);
+      return tex(c);
+    });
+  let said = [];
+  function cueAt(pos, text, color) {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: cueTex(text, color),
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    s.renderOrder = 11;
+    s.position.copy(pos);
+    s.position.x = Math.max(-2.8, Math.min(2.8, s.position.x)); // long words stay on a narrow screen
+    s.position.y = Math.min(s.position.y, BOUNDS.y[1] - 1.7) + 0.75; // and never slide under the panel at the top
+    const o = {
+      obj: s,
+      life: 0,
+      max: 105,
+      upd: (o) => {
+        const k = Math.min(1, o.life / 9);
+        if (!calm) s.position.y += 0.011;
+        // the same size in the hand on every screen: about 26 pixels high
+        const px =
+          (2 * camera.position.distanceTo(s.position) * Math.tan((camera.fov * Math.PI) / 360)) /
+          innerHeight;
+        s.scale.set(238 * px, 52 * px, 1).multiplyScalar(calm ? 1 : 0.7 + 0.3 * k * (2 - k));
+        s.material.opacity = o.life < 66 ? k : 1 - (o.life - 66) / 39;
+      },
+    };
+    said.push(o);
+    addFx(o);
+  }
+  // list: up to three of { text, color, who }, one after the other, never two on the same spot
+  function cues(list) {
+    if (list.length) said = said.filter((o) => ((o.life = Math.max(o.life, 88)), false)); // the last turn makes room
+    const me = [...sprites.values()].filter((s) => s.kind === 'me'),
+      has = {
+        dying: (s) => s.die,
+        danger: (s) => !s.die && !s.has,
+        gene: (s) => !s.die && s.has,
+        any: (s) => !s.die,
+      },
+      used = [];
+    list.slice(0, 3).forEach((q, i) => {
+      const from = me.filter(has[q.who] || has.any),
+        l = from.length ? from : me,
+        gap = (s) =>
+          Math.min(
+            9,
+            ...used.map(
+              (p) => Math.abs(p.y - s.obj.position.y) * 2 + Math.abs(p.x - s.obj.position.x) * 0.5,
+            ),
+          );
+      if (!l.length) return;
+      const at = l
+        .map((s) => [gap(s) + Math.random(), s])
+        .sort((a, b) => b[0] - a[0])[0][1]
+        .obj.position.clone();
+      used.push(at);
+      const tok = eraToken;
+      setTimeout(() => tok === eraToken && cueAt(at, q.text, q.color), 120 + i * 300);
+    });
+  }
+  // The colony and the water answer at once. good: a wave of light runs through the membranes.
+  // bad: cells shrink and are pushed around, and the water boils up in the color of the danger.
+  const DANGER = {
+    soup: '#d8c27a',
+    swap: '#ff8a4a',
+    nitro: '#9be3ff',
+    oxygen: '#dff6ff',
+    merger: '#dff6ff',
+    together: '#ff9a9a',
+    land: '#ffe08a',
+    today: '#ffffff',
+  };
+  function react(good, force = 1) {
+    const me = [...sprites.values()].filter((s) => s.kind === 'me' && !s.die),
+      tok = eraToken;
+    if (good) {
+      if (calm) return;
+      me.forEach((s) =>
+        setTimeout(
+          () => tok === eraToken && (s.obj.userData.mat.uniforms.flash.value = 0.4),
+          (s.obj.position.x + 6) * 55,
+        ),
+      );
+      return;
+    }
+    if (calm) return;
+    squeeze = Math.min(1, force);
+    const flat = CH[S.ch].key === 'land';
+    me.forEach((s) =>
+      s.v.add(
+        V3(rnd(-0.03, 0.03), rnd(-0.02, 0.03), flat ? 0 : rnd(-0.02, 0.02)).multiplyScalar(force),
+      ),
+    );
+    const n = Math.round(30 + 50 * force),
+      pts = particles(
+        n,
+        [-6, 6, -3, 1, -3, 3],
+        DANGER[CH[S.ch].key],
+        CH[S.ch].key === 'oxygen' ? 0.3 : 0.22,
+        0.85,
+      ),
+      p = pts.geometry.attributes.position;
+    envGroup.remove(pts);
+    addFx({
+      obj: pts,
+      life: 0,
+      max: 150,
+      upd: (o) => {
+        for (let i = 0; i < n; i++) {
+          p.setY(i, p.getY(i) + 0.05 + 0.05 * ((i * 7) % 10) * 0.1);
+          p.setX(i, p.getX(i) + Math.sin(o.life * 0.12 + i) * 0.018);
+        }
+        p.needsUpdate = true;
+        pts.material.opacity = 0.85 * Math.min(1, o.life / 12, (o.max - o.life) / 60);
+        if (o.life === o.max - 1) pts.geometry.dispose();
+      },
+    });
+  }
+  // a chapter won or a paper accepted
+  function party(colors = ['#ffcf5a', '#59d99a', '#5db4ff']) {
+    if (calm || !S) return;
+    const c = labMode ? V3(0, 2.6, 1) : CAM.target.clone();
+    colors.forEach((q, i) => {
+      const at = c.clone().add(V3((i - 1) * 2.2, i === 1 ? 1.2 : 0, 0)),
+        tok = eraToken;
+      setTimeout(() => {
+        if (tok !== eraToken) return;
+        ringAt(at, q);
+        burstAt(at, q, 12);
+      }, i * 170);
+    });
+  }
+
   // One cell carries a name, so there is always somebody to look out for. When it dies, a relative takes the name over.
-  let star = null;
+  let looks = [], // the branches this family follows. Every one of them shows on the cells
+    squeeze = 0,
+    slime = null,
+    wake = null,
+    star = null,
+    honor = null, // what the player has reached: { place, color of the gene in the latest paper }
+    motes = null;
   const starName = () => (S.ch > 5 ? 'Grudge' : 'Pip');
   function pickStar() {
     if (S.cells.some((x) => x.id === star.id)) return;
@@ -1813,6 +2126,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       clump = CH[S.ch].clump,
       live = [];
     envStep(t, lvl);
+    if (motes) drift(motes, 0.0035, t);
     if (shake > 0) {
       shake *= 0.92;
       if (shake < 0.02) shake = 0;
@@ -1885,7 +2199,11 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
           live[j].v.z -= dz * k;
         }
       }
-      const jit = sheltered ? 0.0005 : 0.0015;
+      const jit = sheltered ? 0.0005 : 0.0015 * a.obj.userData.speed;
+      if (slime && !flat) {
+        a.v.x += (slime.position.x - p.x) * 0.0004;
+        a.v.y += (slime.position.y - p.y) * 0.0004;
+      }
       a.v.x += rnd(-jit, jit);
       a.v.y += rnd(-jit, jit);
       if (!flat) a.v.z += rnd(-jit, jit);
@@ -1896,7 +2214,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       }
       if (sheltered && !flat) a.v.y -= 0.0009;
       a.v.multiplyScalar(0.985);
-      const mx = a.born < 1 ? 0.06 : 0.022;
+      const mx = a.born < 1 ? 0.06 : a.obj.userData.speed > 1 && !sheltered ? 0.034 : 0.022;
       if (a.v.length() > mx) a.v.setLength(mx);
       p.add(a.v);
       [
@@ -1914,6 +2232,29 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
         }
       });
       if (a.born < 1) a.born = Math.min(1, a.born + 0.025);
+    }
+    squeeze *= 0.975;
+    if (slime && live.length) {
+      const mid = V3(0, 0, 0);
+      let far = 0;
+      live.forEach((s) => mid.add(s.obj.position));
+      mid.multiplyScalar(1 / live.length);
+      live.forEach((s) => (far = Math.max(far, s.obj.position.distanceTo(mid))));
+      slime.position.lerp(mid, 0.05);
+      slime.scale.setScalar(lerp(slime.scale.x, far * 3.4 + 3, 0.05));
+      slime.material.opacity = lerp(slime.material.opacity, 0.34, 0.03);
+    }
+    if (wake && live.length) {
+      const q = wake.geometry.attributes.position;
+      wake.userData.n = (wake.userData.n || 0) + 1;
+      if (wake.userData.n % 3 === 0) {
+        const at = live[Math.floor(Math.random() * live.length)],
+          i = (wake.userData.n / 3) % q.count,
+          p = at.obj.position,
+          v = at.v.length() || 1;
+        q.setXYZ(i, p.x - (at.v.x / v) * rad, p.y - (at.v.y / v) * rad, p.z - 0.3);
+        q.needsUpdate = true;
+      }
     }
     if (predator) {
       const u = predator.userData;
@@ -1944,7 +2285,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   }
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!S || !renderer || resting) return;
+    if (!S || !renderer || resting || gone()) return;
     const dt = Math.min(100, now - last);
     last = now;
     acc += dt;
@@ -1980,6 +2321,14 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     );
     CAM.pitch = lerp(CAM.pitch, CAM.tPitch, 0.06);
     CAM.zoom = lerp(CAM.zoom, CAM.tZoom, 0.05);
+    if (
+      aim &&
+      Math.abs(aim.x - lens.x) + Math.abs(aim.y - lens.y) + Math.abs(aim.fov - lens.fov) > 0.2
+    ) {
+      const k = 1 - Math.exp(-dt / 110);
+      for (const q of ['fov', 'x', 'y']) lens[q] = lerp(lens[q], aim[q], k);
+      setLens();
+    }
     const off = CAM.base.clone().sub(CAM.target),
       r = off.length() * CAM.zoom,
       yaw = Math.atan2(off.x, off.z) + CAM.yaw,
@@ -2024,7 +2373,13 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
         continue;
       }
       const mine = sp.id === star.id;
-      o.scale.setScalar(rad * (0.55 + 0.45 * sp.born) * (sp.bad ? 0.86 : 1) * (mine ? 1.16 : 1));
+      o.scale.setScalar(
+        rad *
+          (0.55 + 0.45 * sp.born) *
+          (sp.bad ? 0.86 : 1) *
+          (mine ? 1.16 : 1) *
+          (1 - squeeze * (0.12 + 0.05 * Math.sin(t * 14 + sp.ph))),
+      );
       o.lookAt(camera.position);
       const q = o.userData.mat.uniforms,
         named = mine && !titleMode;
@@ -2060,7 +2415,9 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
                 : sp.half
                   ? 'half'
                   : null,
-          lit: sp.has && !flat && GCOL[c.need],
+          lit: honor
+            ? sp.id % 5 <= honor.place && honor.color // 1 to 4 cells in 5 carry the light
+            : sp.has && !flat && GCOL[c.need],
           calm,
         },
         t,
@@ -2090,7 +2447,14 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     lab,
     labPulse,
     sync,
+    dress,
+    cues,
+    react,
+    party,
+    pull,
+    shot,
     resize,
+    cover,
     stage,
     speak,
     zoom,

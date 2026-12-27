@@ -8,6 +8,7 @@
     window.webkit.messageHandlers &&
     window.webkit.messageHandlers.haptic
   );
+  const LESS = matchMedia('(prefers-reduced-motion:reduce)');
   const T = (s) =>
     s.replace(/\[(\w+)\]/g, (m, k) => (GCOL[k] ? geneBadge(k, 21) : ICONS[k] ? iconSVG(k, 18) : m));
   const pct = (x) =>
@@ -29,11 +30,24 @@
     rank: 0,
     lab: { found: {}, ok: {}, notes: {}, seen: {}, cs: {}, last: {}, figs: {} },
     talk: {}, // gossip already heard, and gene pictures already shown
+    publications: [], // papers in Primordial Science, see journal.js
+    author: '', // the name on them, typed by the player and never sent anywhere
+    // how it all adds up, see meta.js
+    labStreak: 0,
+    bestStreak: 0,
+    lastDaily: '',
+    fragToday: 0,
+    assayFragments: 0,
+    slips: 0,
+    credit: null,
+    place: 0,
+    news: {}, // sections with something the player hasn't opened yet: a dot on the title screen
     set: {
       music: 0.7,
       sfx: 0.8,
       muted: false,
-      calm: matchMedia('(prefers-reduced-motion:reduce)').matches,
+      buzz: true, // vibration, where the device can
+      calm: LESS.matches,
       open: false,
       agent: true,
       diff: 'easy', // new players start gently. Settings and the title screen offer more
@@ -50,11 +64,16 @@
       });
     }
   } catch (e) {}
+  JOURNAL.clean(D);
+  META.clean(ENG, D);
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(D));
     } catch (e) {}
   };
+
+  // a rank earned before this version, or before the journal, is simply there
+  D.place = META.place(META.impact(ENG, D, Object.keys(NOTES)), D.place);
 
   let S = null,
     ci = 0,
@@ -63,12 +82,22 @@
     losses = 0,
     low = 99,
     popGene = -1,
+    kin = new Map(), // every cell of this run: its parent, when it was born, when it got the gene
+    runSeed = 0,
     closer = null,
     rookie = false, // the very first game: guided, one or two buttons
     tip = null, // what the guide says this turn, and which button it means
     told = {}, // which of its remarks the player has read
     timers = 0;
+  // Calm is a setting, but a device that asks for less motion always gets it.
+  const still = () => D.set.calm || LESS.matches;
+  function settle() {
+    W.calm(still());
+    MOVE.calm(still());
+    document.body.classList.toggle('calm', still());
+  }
   function haptic(k) {
+    if (!D.set.buzz) return;
     try {
       if (inApp) window.webkit.messageHandlers.haptic.postMessage(k);
       else if (navigator.vibrate && !D.set.muted)
@@ -124,13 +153,41 @@
       now = AGENT.rank(AGENT.progress(ENG, D), had);
     if (now <= had) return null;
     D.rank = now;
-    save();
+    news('creds');
     const n = RANK_TEXT[AGENT.RANKS[now - 1].id];
-    toast(emblem(now - 1, 46), 'Promoted: ' + n, 'See your badge in your credentials.', 'rankup');
+    toast(emblem(now - 1, 46), 'New badge: ' + n, 'You find it in your credentials.', 'rankup');
     SND.sfx('rank');
     haptic('rank');
     return now;
   }
+  // ---------- impact factor, academic rank and what comes next ----------
+  const impact = () => META.impact(ENG, D, Object.keys(NOTES));
+  function climb() {
+    const now = META.place(impact(), D.place);
+    if (now <= D.place) return;
+    D.place = now;
+    news('creds');
+    toast(
+      iconSVG('trophy', 26, '#ffcf5a'),
+      'You are now: ' + META.LADDER[now].name,
+      `Impact factor ${impact().toFixed(1)}`,
+      'rankup',
+    );
+    SND.sfx('rank');
+    haptic('rank');
+  }
+  // the nearest thing to unlock, at the end of every run
+  function nextUp() {
+    const n = META.next(D, impact());
+    if (!n) return '';
+    const part = n.have / n.need,
+      say =
+        n.kind === 'rank'
+          ? `Impact factor ${n.have.toFixed(1)} of ${n.need}`
+          : `${n.have} of ${n.need} assay fragments`;
+    return `<div class="nextup"><b>${part >= 0.8 ? 'Almost there: ' : 'Next: '}${n.kind === 'rank' ? n.name : `special issue ${n.n + 1}`}</b><i role="img" aria-label="${say}"><u style="width:${Math.round(part * 100)}%"></u></i><small aria-hidden="true">${say}</small></div>`;
+  }
+  const perks = () => D.genes.filter((g) => ENG.PERKS[g]);
   function fullBook() {
     if (CH.every((c) => D.lab.found[c.key]) && Object.keys(NOTES).every((k) => D.lab.notes[k]))
       award('notes');
@@ -141,6 +198,7 @@
     D.lab.found[k] = 1;
     save();
     if (first) {
+      news('guide');
       fullBook();
       checkRank();
     }
@@ -154,10 +212,14 @@
       k,
       mode.lab && mode.lab.ch === ci && mode.lab.c != null ? mode.lab.c : logged(k)[0] || 0,
     );
+  const news = (k) => {
+    D.news[k] = 1;
+    save();
+  };
   function logNote(k) {
     if (D.lab.notes[k]) return;
     D.lab.notes[k] = 1;
-    save();
+    news('creds');
     toast(iconSVG('book', 24, '#ffcf5a'), 'Field note logged', NOTES[k][0]);
     fullBook();
   }
@@ -165,10 +227,17 @@
   // ---------- cards ----------
   let lastFocus = null;
   function show(html, o = {}) {
-    if ($('ov').classList.contains('hidden')) lastFocus = document.activeElement;
+    const p = $('pop'),
+      open = !$('ov').classList.contains('hidden');
+    if (!open) lastFocus = document.activeElement;
     closer = o.close || null;
-    const p = $('pop');
-    p.className = 'card' + (o.wide ? ' wide' : '') + (o.lab ? ' labcard' : '');
+    p.className =
+      'card' +
+      (o.wide ? ' wide' : '') +
+      (o.lab ? ' labcard' : '') +
+      (o.tall ? ' tall' : '') +
+      (o.post ? ' postbox' : '') +
+      (open ? ' stay' : '');
     $('ov').classList.toggle('labview', !!o.lab);
     $('ov').dataset.stay = o.lab ? '1' : '';
     if (!document.body.classList.contains('docked')) closeDrawer();
@@ -193,19 +262,77 @@
     void p.offsetWidth;
     p.style.animation = '';
     $('ov').classList.remove('hidden');
+    document.body.classList.add('sheet');
     p.scrollTop = 0;
     hideInspect();
     p.focus({ preventScroll: true });
     hush();
     morph(p);
+    countUp(p);
     const x = p.querySelector('[data-x]');
     if (x) x.onclick = closeCard;
   }
+  // Numbers count up to their value. A screen reader only gets the value.
+  const counted = (v, d = 0) =>
+    `<span class="sr">${v.toFixed(d)}</span><span aria-hidden="true" data-count="${v}" data-dec="${d}">${v.toFixed(d)}</span>`;
+  function countUp(root) {
+    const l = [...root.querySelectorAll('[data-count]')];
+    if (still() || !l.length) return;
+    const t0 = performance.now() + 220,
+      step = (t) => {
+        if (!l[0].isConnected) return;
+        const k = Math.max(0, Math.min(1, (t - t0) / 850)),
+          e = 1 - (1 - k) ** 3;
+        l.forEach((x) => (x.textContent = (x.dataset.count * e).toFixed(x.dataset.dec)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+    step(t0);
+  }
+  // The card is gone at once for the game. What sinks away is only a picture of it.
+  function sink() {
+    const p = $('pop');
+    if (still() || $('ov').classList.contains('hidden')) return;
+    const r = p.getBoundingClientRect(),
+      g = p.cloneNode(true),
+      top = p.scrollTop;
+    [g, ...g.querySelectorAll('[id]')].forEach((x) => x.removeAttribute('id'));
+    g.querySelectorAll('[data-pic]').forEach((x) => x.removeAttribute('data-pic')); // nothing in it starts to play
+    g.className = p.className + ' ghost';
+    g.setAttribute('aria-hidden', 'true');
+    g.inert = true;
+    g.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    document.body.append(g);
+    g.scrollTop = top;
+    setTimeout(() => g.remove(), 260);
+  }
   function hide() {
+    sink();
     $('ov').classList.add('hidden');
+    document.body.classList.remove('sheet');
+    W.cover(0, 0);
     closer = null;
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
+  // A card is a sheet at the bottom, or a rail on the right of wide screens. The camera frames the cells in the rest.
+  const wideView = () => innerWidth > innerHeight;
+  function makeRoom() {
+    if ($('ov').classList.contains('hidden')) return;
+    // where the card ends up, not where it is while it slides in
+    const { offsetLeft: x, offsetTop: y } = $('pop');
+    if (wideView()) {
+      W.cover(innerWidth - x, 0);
+      document.body.style.setProperty('--rail', innerWidth - x + 'px');
+    } else W.cover(0, innerHeight - y);
+  }
+  if (window.ResizeObserver) new ResizeObserver(makeRoom).observe($('pop'));
+  // One or two lines, and the rest for whoever taps.
+  function beat(html, more = '', label = 'Read more') {
+    const cut = html.match(/^.{25,}?[.!?](?:<\/b>)?(?= )/),
+      rest = (cut ? `<p>${html.slice(cut[0].length)}</p>` : '') + more;
+    return `<p class="beat">${cut ? cut[0] : html}</p>${rest ? lore(label, rest) : ''}`;
+  }
+  const lore = (label, html) =>
+    `<details class="lore"><summary>${label}</summary><div>${html}</div></details>`;
   function closeCard() {
     if (closer) {
       const c = closer;
@@ -270,7 +397,7 @@
   function morph(root) {
     const f = root.querySelector('.morph:not(.go)');
     if (!f) return;
-    if (D.set.calm) return void f.classList.add('go', 'still');
+    if (still()) return void f.classList.add('go', 'still');
     Promise.all([...f.querySelectorAll('img')].map((x) => x.decode().catch(() => {}))).then(() =>
       requestAnimationFrame(() => f.classList.add('go')),
     );
@@ -421,6 +548,21 @@
       ? ''
       : `<div class="rumor"><small>The rumor was:</small><q>${CHAPTERS[i].rumor}</q><p><b>${CHAPTERS[i].verdict}</b> ${CHAPTERS[i].truth}</p></div>`;
 
+  // What the chapter was about: the verdict on the rumor in one line, the science behind a tap.
+  // The advice about antibiotics is never hidden.
+  function science(i) {
+    const k = CH[i].key,
+      fact = `<div class="fact"><h3>In real life</h3>${STORY[k].fact}</div>`,
+      open = k === 'today';
+    return (
+      (mode.type === 'daily'
+        ? ''
+        : `<p class="beat">“${CHAPTERS[i].rumor}” <b>${CHAPTERS[i].verdict}</b></p>`) +
+      (open ? fact : '') +
+      lore('The science behind it', verdict(i) + (open ? '' : fact))
+    );
+  }
+
   // ---------- gossip during the simulation ----------
   // Now and then one cell comments on what just happened. Never two at once, never two turns in a row, never over the panels.
   // It has its own seeded dice, so listening in never changes what the simulation does.
@@ -466,7 +608,7 @@
     const line = any(left);
     chat.used.add(line);
     chat.last = S.gen;
-    chat.t = setTimeout(() => bubble(id, line), D.set.calm ? 300 : 1000);
+    chat.t = setTimeout(() => bubble(id, line), still() ? 300 : 1000);
   }
   function bubble(id, line) {
     if (
@@ -506,7 +648,7 @@
       if (!place()) return hush();
       chat.f = requestAnimationFrame(follow);
     };
-    if (!D.set.calm) chat.f = requestAnimationFrame(follow);
+    if (!still()) chat.f = requestAnimationFrame(follow);
     chat.t = setTimeout(hush, 4200);
   }
 
@@ -527,8 +669,8 @@
     el.style.setProperty('--cut', ({ nif: 41, oxy: 62, res: 66 }[g.gene] || 50) + '%'); // tall screens: which part to keep
     el.innerHTML = `${banner(`gene_${g.gene}_a`, `gene_${g.gene}_b`)}<p>${T(`[${g.gene}]`)} <b>${GENES[g.gene].name}</b>, seen from inside the cell</p>`;
     el.classList.remove('hidden');
-    const t = setTimeout(() => morph(el), D.set.calm ? 0 : 1100),
-      end = setTimeout(shut, D.set.calm ? 2500 : 3900);
+    const t = setTimeout(() => morph(el), still() ? 0 : 1100),
+      end = setTimeout(shut, still() ? 2500 : 3900);
     function shut() {
       clearTimeout(t);
       clearTimeout(end);
@@ -942,7 +1084,7 @@
         pl = q.querySelector('.plate');
       pan.scrollTo({
         left: (pl.offsetWidth * p[0]) / 100 - pan.clientWidth / 2,
-        behavior: first || D.set.calm ? 'auto' : 'smooth',
+        behavior: first || still() ? 'auto' : 'smooth',
       });
     }
     if (scope.seen.size === n + 1 && !D.lab.figs[scope.k]) {
@@ -971,7 +1113,7 @@
         old = b.parentElement.querySelector('.pic');
       if (old) return old.remove();
       b.insertAdjacentHTML('afterend', banner(k + 'a', k + 'b'));
-      setTimeout(() => morph(b.parentElement), D.set.calm ? 0 : 700);
+      setTimeout(() => morph(b.parentElement), still() ? 0 : 700);
     }
   });
 
@@ -990,10 +1132,13 @@
     hideInspect();
     closeDrawer();
     const risk = ENG.odds(S).strike,
+      had = { energy: S.energy, k: haveCount() },
       rep = ENG.stepGen(S, a);
+    remember();
     bot.acts.push(a);
     low = Math.min(low, S.cells.length);
     W.sync(rep);
+    showOff(rep, had);
     if (a === 'mutate') D.talk.mutate = 1;
     if (rookie) guideMe(rep);
     renderHUD();
@@ -1032,37 +1177,158 @@
       later(() => geneZoom(rep), 900);
     }
   }
+  // Show, don't tell: words that rise from the cells, a wave of light, or water that boils up.
+  const STRESS = {
+    soup: 'Starving',
+    swap: 'Too hot',
+    nitro: 'No nitrogen',
+    oxygen: 'O\u2082 stress',
+    merger: 'O\u2082 stress',
+    together: 'Hunted',
+    land: 'Sunburn',
+    today: 'Antibiotic!',
+  };
+  function showOff(rep, had) {
+    const c = CH[S.ch],
+      k = haveCount(),
+      l = [],
+      say = (text, color, who) => l.push({ text, color, who }),
+      goal = had.k < c.win && k >= c.win;
+    if (goal) say('Goal reached!', '#7df0b4', 'gene');
+    if (rep.died) say(`\u2212${plural(rep.died, 'cell')}`, '#ff9a8a', 'dying');
+    if (rep.got.length && !c.hosts)
+      say(`${plural(rep.got.length, 'gene')} shared`, '#ffa8d2', 'gene');
+    if (rep.virus) say('Virus!', '#dcaaff', 'any');
+    if (rep.act === 'shelter') say('Sheltered', '#a5e2ff', 'any');
+    if (rep.fixed) say(`${rep.fixed} mended`, '#a8f0c8', 'any');
+    if (S.energy > had.energy) say(`+${S.energy - had.energy} energy`, '#ffdf6e', 'any');
+    if (
+      !S.over &&
+      !rep.died &&
+      !c.hosts &&
+      ENG.odds(S).strike >= 0.35 &&
+      S.cells.some((x) => !x.g.has(c.need))
+    )
+      say(STRESS[c.key], '#ffc08a', 'danger');
+    W.cues(l);
+    const loss = rep.died / Math.max(1, S.cells.length + rep.died);
+    if (loss >= 0.15 || rep.pulse || rep.dose) {
+      W.react(false, Math.max(0.45, Math.min(1, loss * 2)));
+      mood('bad');
+    } else if (goal || rep.gained.length) {
+      W.react(true);
+      if (goal) mood('good');
+    }
+  }
+  // the light of the whole scene shifts for a moment
+  function mood(k) {
+    const m = $('mood');
+    m.className = '';
+    void m.offsetWidth;
+    m.className = k;
+  }
+  function remember() {
+    const c = CH[S.ch],
+      gene = c.carrier || c.need;
+    for (const x of S.cells) {
+      const k = kin.get(x.id) || [x.parent, x.turn, -1];
+      if (k[2] < 0 && x.g.has(gene) && !x.bad) k[2] = S.gen;
+      kin.set(x.id, k);
+    }
+  }
+  // What a choice in a crisis risks and brings, measured by playing it 60 times on a copy.
+  function stakes(f, note) {
+    const p = (x) => Math.round(x * 100),
+      n = S.cells.length || 1,
+      many = (x) => plural(Math.max(1, Math.round(x)), 'cell'),
+      risk = [],
+      gain = [];
+    if (f.most > 0.02)
+      risk.push(
+        f.most - f.least > 0.3
+          ? `${p(f.least)}% to ${p(f.most)}% of your cells`
+          : `about ${p((f.least + f.most) / 2)}% of your cells`,
+      );
+    if (f.broken >= 0.5) risk.push(`${many(f.broken)} broken`);
+    if (f.virus > 0.05) risk.push(`${p(f.virus)}% chance of a virus`);
+    if (f.energy < 0) risk.push(`${-f.energy} energy`);
+    if (f.energy > 0) gain.push(`${f.energy} energy`);
+    else if (/\+\d energy/.test(note)) gain.push('no energy, your store is full');
+    if (f.more >= 0.5) gain.push(`${many(f.more)} more`);
+    if (f.mended >= 0.5) gain.push(`${many(f.mended)} mended`);
+    if (f.gene > 0.02) gain.push(`${p(f.gene)}% chance of a new gene`);
+    if (f.immune) gain.push('safe from viruses');
+    const bad = Math.min(
+        1,
+        Math.max(f.most, (f.broken / n) * 0.7, f.virus * 0.6, f.energy < 0 ? 0.12 : 0),
+      ),
+      sure = Math.min(bad, Math.max(f.least, bad > f.most ? bad : 0)),
+      good = Math.min(
+        1,
+        Math.max(f.energy / 4, f.more / n, (f.mended / n) * 1.5, f.gene, f.immune ? 0.8 : 0),
+      );
+    const bar = (cl, name, list, a, b) =>
+      `<div class="stake ${cl}"><em>${name}</em><i aria-hidden="true"><s style="transform:scaleX(${b.toFixed(2)})"></s><u style="transform:scaleX(${a.toFixed(2)})"></u></i><span>${list.join(', ') || 'nothing'}</span></div>`;
+    return bar('risk', 'You risk', risk, sure, bad) + bar('gain', 'You gain', gain, good, good);
+  }
+  // Tap a card to weigh it, then lock it in. Returns nothing, calls f with the choice.
+  function commit(sel, name, f) {
+    const all = [...document.querySelectorAll(sel)],
+      go = $('lock');
+    let at = null;
+    all.forEach((b) => {
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => {
+        SND.sfx('tap');
+        haptic('light');
+        at = b;
+        all.forEach((q) => {
+          q.classList.toggle('sel', q === b);
+          q.setAttribute('aria-pressed', q === b);
+        });
+        go.disabled = false;
+        go.textContent = name;
+      };
+    });
+    go.onclick = () => {
+      if (!at) return;
+      SND.sfx('chime');
+      haptic('success');
+      f(at);
+    };
+  }
   function eventCard() {
-    const e = EVENTS[S.eventKey];
+    const e = EVENTS[S.eventKey],
+      key = S.eventKey;
     if (!e) return;
     SND.sfx('event');
     haptic('heavy');
     show(
-      `${banner('', 'event_' + S.eventKey) || `<div class="hero" style="background:#c2582c">${iconSVG(e.icon, 46, '#fff')}</div>`}<h2>${e.title}</h2>${TWISTS[S.eventKey] ? says('murmur', TWISTS[S.eventKey], 'inset') : ''}<p>${e.text}</p><div class="choices">${['a', 'b'].map((k) => `<button class="choice" data-c="${k}"><b>${e[k].label}</b><span>${chap(e[k].note)}</span></button>`).join('')}</div>`,
+      `${banner('', 'event_' + key) || `<div class="hero" style="background:#c2582c">${iconSVG(e.icon, 46, '#fff')}</div>`}<h2>${e.title}</h2><p>${e.text}</p><div class="choices">${['a', 'b'].map((k) => `<button class="choice" data-c="${k}"><b>${e[k].label}</b><span class="sr">${chap(e[k].note)}</span>${stakes(META.forecast(ENG, S, k), e[k].note)}</button>`).join('')}</div>${TWISTS[key] ? says('murmur', TWISTS[key], 'inset') : ''}${lore('In real life', `<p>${e.learn}</p>`)}<button class="ok" id="lock" disabled>Choose one</button>`,
+      { tall: true },
     );
-    document.querySelectorAll('[data-c]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          SND.sfx('tap');
-          const r = ENG.resolveEvent(S, b.dataset.c);
-          low = Math.min(low, S.cells.length);
-          if (S.immune) award('memory');
-          W.sync(r.rep);
-          renderHUD();
-          $('why').innerHTML = P(e.icon, '#ffb27a', r.text) + botSay(r.rep, ENG.odds(S).strike);
-          W.resize();
-          dock();
-          if (r.rep.gained.length) SND.sfx('gene');
-          if (r.rep.deaths.length) SND.sfx('death', r.rep.deaths.length);
-          show(
-            `<h2>${e[b.dataset.c].label}</h2><p>${r.text}</p><div class="fact"><h3>In real life</h3>${e.learn}</div><button class="ok" id="go">Carry on</button>`,
-          );
-          on('go', () => {
-            hide();
-            overhear({ event: 1, got: [], gained: [] });
-          });
-        }),
-    );
+    commit('[data-c]', 'Do it', (b) => {
+      const had = { energy: S.energy, k: haveCount() },
+        r = ENG.resolveEvent(S, b.dataset.c);
+      remember();
+      low = Math.min(low, S.cells.length);
+      if (S.immune) award('memory');
+      hide();
+      W.sync(r.rep);
+      showOff({ ...r.rep, died: r.rep.deaths.length }, had);
+      renderHUD();
+      $('why').innerHTML =
+        P(e.icon, '#ffb27a', `<b>${e[b.dataset.c].label}.</b> ${r.text}`) +
+        botSay(r.rep, ENG.odds(S).strike);
+      W.resize();
+      dock();
+      if (r.rep.gained.length) SND.sfx('gene');
+      if (r.rep.deaths.length) {
+        SND.sfx('death', r.rep.deaths.length);
+        haptic('warning');
+      }
+      overhear({ event: 1, got: [], gained: [] });
+    });
   }
 
   // ---------- eras ----------
@@ -1076,6 +1342,8 @@
     const lab =
       !daily && mode.lab && mode.lab.ch === i && mode.lab.ok != null ? { ok: mode.lab.ok } : null;
     bot = { mem: AGENT.fresh(), log: [], acts: [] };
+    runSeed = seed;
+    kin = new Map();
     hush();
     chat = { R: ENG.makeRng((seed ^ 0x5bd1e995) >>> 0), last: -1, used: new Set() };
     rookie = beginner(i);
@@ -1085,7 +1353,9 @@
       diff: rookie ? 'first' : mode.diff || D.set.diff,
       noEvents: rookie,
       lab,
+      perks: daily || rookie ? [] : perks(),
     });
+    remember();
     if (rookie) {
       D.talk.guided = 1;
       guideMe();
@@ -1220,6 +1490,17 @@
       .forEach((b) => (b.onclick = () => f(list[+b.dataset.o], b)));
   const optList = (l) =>
     `<div class="choices ${l[0][3] ? 'moves2' : ''}">${l.map((o, i) => `<button class="choice" data-o="${i}">${o[3] ? `<i class="ic">${iconSVG(OPT_ICON[o[0]] || 'phage', 24, '#fff')}</i>` : ''}<b>${o[0]}</b>${o[3] ? `<span>${o[3]}</span>` : ''}</button>`).join('')}</div>`;
+  // Being very sure pays double and costs as much when wrong, so it is only worth it above two in three.
+  const betRow = () =>
+    `<h3 class="ask">How sure are you?</h3><div class="bets" role="group" aria-label="How sure are you?">${[
+      ['Fairly sure', 0.5, 0],
+      ['Very sure', 1, 1],
+    ]
+      .map(
+        ([n, up, down], k) =>
+          `<button data-bet="${k}" class="${k ? '' : 'sel'}" aria-pressed="${!k}"><b>${n}</b><span class="gain"><i aria-hidden="true"><u style="transform:scaleX(${up})"></u></i>Right: +${up} impact</span><span class="risk"><i aria-hidden="true"><u style="transform:scaleX(${down})"></u></i>Wrong: ${down ? '\u2212' + down + ' impact' : 'nothing lost'}</span></button>`,
+      )
+      .join('')}</div>`;
   // The first visit is the classic experiment that settles the chapter's rumor. Coming back brings the phage-era dilemma,
   // and after that they take turns with other conditions, so the answer can't simply be remembered.
   function experiment(i) {
@@ -1240,6 +1521,10 @@
       opts = ENG.shuffle([...v.opts], R),
       sub = `<div class="sub">${iconSVG('flask', 17, '#7a4fd0')} Chapter ${i + 1} of ${CH.length}, the lab</div>`,
       q = CHAPTERS[i];
+    // a paper is only at stake the first time a hypothesis holds up
+    const stake = !D.publications.some(
+      (p) => p.kind === 'lab' && p.ch === i && p.trait === (c ? 'classic' : 'dilemma'),
+    );
     toLab();
     const back = () => leaveLab(i);
     const skip = D.lab.found[k]
@@ -1250,12 +1535,24 @@
       if (!c) D.lab.last[k] = w;
       save();
       show(
-        `${sub}<h2>${L.title}</h2>${figure(L.fig, 'slim')}<p>${v.setup}</p><h3 class="ask">${v.q}</h3>${optList(opts)}`,
+        `${sub}<h2>${L.title}</h2>${figure(L.fig, 'slim')}<p>${v.setup}</p><h3 class="ask">${v.q}</h3>${optList(opts)}${stake ? betRow() : ''}<button class="ok" id="lock" disabled>Choose a hypothesis</button>`,
         { lab: true, close: back },
       );
-      pickCard(opts, (o) => {
+      let bold = false;
+      document.querySelectorAll('[data-bet]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            SND.sfx('tap');
+            bold = b.dataset.bet === '1';
+            document.querySelectorAll('[data-bet]').forEach((q) => {
+              q.classList.toggle('sel', q === b);
+              q.setAttribute('aria-pressed', q === b);
+            });
+          }),
+      );
+      commit('[data-o]', 'Run the experiment', (b) => {
         SND.sfx('data');
-        labResult(i, c, o, R);
+        labResult(i, c, opts[+b.dataset.o], R, stake && bold);
       });
     };
     if (won(i)) return D.talk.lab ? decide() : firstLab(i, decide);
@@ -1279,12 +1576,14 @@
       m = Math.max(...b.map((x) => x[1]), 1);
     return `<figure class="bars"><figcaption>${ch.t}</figcaption>${b.map(([n, v]) => `<div><span>${n}</span><i><u style="width:${(v / m) * 100}%"></u></i><b>${v}</b></div>`).join('')}<small>${ch.note || 'Example numbers that show the published pattern'}</small></figure>`;
   }
-  function labResult(i, c, o, R) {
+  function labResult(i, c, o, R, bold) {
     const k = CH[i].key,
       L = caseOf(k, c),
       ok = !!o[1];
     mode.lab = { ch: i, ok, c };
     if (ok) D.lab.ok[k] = 1;
+    const slip = bold && !ok && impact() > 0;
+    if (slip) D.slips++;
     save();
     setTimeout(() => W.labPulse(ok), 60);
     if (ok) SND.sfx('gene');
@@ -1297,11 +1596,15 @@
       : ok
         ? `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(LAB[k].edge)} You also get an extra branch to choose from if you win.</span></div>`
         : `<div class="goalbox">${iconSVG('atp', 24, '#8a5d00')}<span>Your first try at this chapter starts with 1 less energy. Being wrong is how most experiments end, and it still taught you something.</span></div>`;
-    const done = `<div class="logged">${iconSVG('check', 18, '#13694f')} Logged in your notebook</div><div class="fact"><h3>${L.name}</h3>${T(L.found)}<small class="src">${L.src}</small></div>${gain}<button class="ok" id="go">${won(i) ? 'Back to the cells' : 'On to the simulation'}</button>`;
+    const bet = slip
+      ? '<p class="sub">You were very sure, so this costs 1 point of impact. Being sure and being right are two things.</p>'
+      : '';
+    const done = `<div class="logged">${iconSVG('check', 18, '#13694f')} Logged in your notebook</div><div class="fact"><h3>${L.name}</h3>${T(L.found)}<small class="src">${L.src}</small></div>${gain}${bet}<button class="ok" id="go">${won(i) ? 'Back to the cells' : 'On to the simulation'}</button>`;
     if (ok) {
       show(head + bars + done, { lab: true, close: () => leaveLab(i) });
       logFound(k, c);
-      on('go', () => fromLab(i));
+      const paper = publishLab(i, c, L, bold);
+      on('go', () => (paper ? review(paper, () => fromLab(i), true) : fromLab(i)));
       return;
     }
     const [q, ...a] = L.read,
@@ -1379,7 +1682,7 @@
           ? `<p class="fromlab">${iconSVG('flask', 18, '#7a4fd0')}<span>${theCase(c.key).link}</span></p>`
           : '';
     show(
-      `${moves ? '' : banner(`ch${i + 1}_open`, `ch${i + 1}_danger`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(ERA_ICON[c.key], 48, '#fff')}</div>`}<div class="sub">${n}, ${c.era.charAt(0).toLowerCase() + c.era.slice(1)}</div><h2>${c.title}</h2><p>${T(STORY[c.key].intro)}</p>${T(lb)}<div class="goalbox">${iconSVG('target', 24, '#8a5d00')}<span>${T(STORY[c.key].goal)}. End with at least <b>${c.win} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</b> that have it.${c.hosts ? '' : " Broken cells don't count."}</span></div>${moves || needRow(c)}<button class="ok" id="go">Start</button>`,
+      `${moves ? '' : banner(`ch${i + 1}_open`, `ch${i + 1}_danger`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(ERA_ICON[c.key], 48, '#fff')}</div>`}<div class="sub">${n}, ${c.era.charAt(0).toLowerCase() + c.era.slice(1)}</div><h2>${c.title}</h2>${T(beat(STORY[c.key].intro, lb))}<div class="goalbox">${iconSVG('target', 24, '#8a5d00')}<span>${T(STORY[c.key].goal)}. End with at least <b>${c.win} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</b> that have it.${c.hosts ? '' : " Broken cells don't count."}</span></div>${moves || needRow(c)}<button class="ok" id="go">Start</button>`,
     );
     on('go', hide);
   }
@@ -1389,21 +1692,157 @@
       b = D.best[c.key] || { stars: 0, score: 0 };
     r.isBest = r.score > b.score;
     D.best[c.key] = { stars: Math.max(b.stars, r.stars), score: Math.max(b.score, r.score) };
+    const had = D.genes.length;
     if (!D.genes.includes(c.need)) D.genes.push(c.need);
     S.cells.forEach((x) =>
       x.g.forEach((g) => {
         if (!D.genes.includes(g)) D.genes.push(g);
       }),
     );
+    r.fresh = D.genes.slice(had);
+    if (r.fresh.length) news('guide');
     save();
     return r;
   }
+  // a gene that just joined the field guide, and the boost it brings
+  const found = (g) =>
+    ENG.PERKS[g]
+      ? `<div class="found">${geneBadge(g, 38)}<span><b>New in your field guide: ${GENES[g].name}</b><small>From now on: ${ENG.PERKS[g].text.toLowerCase()}</small></span></div>`
+      : '';
+  // The last colony that won, and which run it belongs to. Only in memory: a save full of pictures would grow too big
+  let snap = null;
+  // Everything on a postcard. One chapter, or the whole run.
+  function cardData(run) {
+    const at = run ? ribbon()[ribbon().length - 1] : ci, // a lost chapter is not on the card
+      c = CH[at],
+      trait = (mode.traits || []).slice(-1)[0] || '',
+      p = D.publications.find((q) => q.kind === 'win' && q.ch === at && q.trait === trait) || {},
+      [has, all, what] = c.hosts
+        ? [ENG.hostsWon(S), S.hosts.length, c.hostKind === 'plant' ? 'plants' : 'giant cells']
+        : [S.cells.filter((q) => q.g.has(c.need) && !q.bad).length, S.cells.length, 'cells'],
+      who = PAPERS.who[trait] || PAPERS.who.none,
+      n = ribbon().length,
+      genes = Object.keys(GENES);
+    return {
+      title: !run
+        ? p.title || JOURNAL.title(PAPERS, { key: c.key, trait })
+        : mode.type === 'daily'
+          ? `How ${who} survived ${['', 'a crisis', 'two crises', 'three crises'][n]} in one day`
+          : `Four billion years, one family: how ${who} made it to today`,
+      chapter: run
+        ? mode.type === 'daily'
+          ? 'DAILY ' + mode.date
+          : 'ALL 8 CHAPTERS'
+        : `CHAPTER ${at + 1}`,
+      code: run
+        ? 'doi:10.primordial/' + JOURNAL.runId(0, 'run', runSeed, mode.score).replace('ch1', 'run')
+        : JOURNAL.doi(p.id ? p : { id: JOURNAL.runId(at, runSeed) }),
+      note:
+        S.over === 'win' && S.ch === at
+          ? `Fig. 1. The last generation: ${has} of ${all} ${what} carry the gene.`
+          : 'Fig. 1. The last generation that made it.',
+      stats: [
+        [POSTCARD.span(POSTCARD.years(CH, ribbon())), 'Years survived'],
+        [META.LADDER[D.place].name, 'Lineage rank'],
+        [impact().toFixed(1), 'Impact factor'],
+        [
+          `${genes.filter((g) => D.genes.includes(g)).length} of ${genes.length}`,
+          'Mutations unlocked',
+        ],
+      ],
+      by: JOURNAL.name(D.author) || JOURNAL.NOBODY,
+      address: inApp ? '' : HOME,
+      color: GCOL[c.need],
+      art: snap && snap.of === mode && snap.ch === at ? snap.art : null,
+      brag: 'I did not pick a single mutation. Luck made them, nature chose.',
+    };
+  }
+  const HOME = 'kroy3.github.io/primordial-app';
+  // The last screen of a chapter or a run: a page to send to somebody.
+  function postcard(d, done) {
+    let kind = 'story',
+      file = null; // ready before anybody taps, because phones only open the share sheet right after a tap
+    show(
+      `<h2 class="sr">Your postcard</h2><canvas class="post" role="img"></canvas><div class="seg" role="group" aria-label="Shape of the picture"><button data-k="story" aria-pressed="true" class="sel">Story</button><button data-k="feed" aria-pressed="false">Post</button></div>${
+        inApp
+          ? '<p class="sub">Take a screenshot to keep it.</p>'
+          : `<div class="sending"><button data-share hidden>${iconSVG('send', 19)} Share</button><button data-save>${iconSVG('save', 19)} Download PNG</button><button data-cap>${iconSVG('copy', 19)} Copy caption</button></div>`
+      }<details class="lore"><summary>Change the name on it</summary><div><label class="sign">Your nickname<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>Everyone who gets the picture can read it, so better not your full name.</small></label></div></details><button class="ok" id="go">Carry on</button>`,
+      { post: true },
+    );
+    const root = $('pop'),
+      cv = root.querySelector('.post'),
+      who = $('who'),
+      fail = () =>
+        toast(iconSVG('close', 24, '#ff8a8a'), 'Could not make the picture', 'Try a screenshot.');
+    const draw = () => {
+      const { w, h } = POSTCARD.SIZES[kind];
+      cv.width = w;
+      cv.height = h;
+      cv.dataset.kind = kind;
+      POSTCARD.draw(cv.getContext('2d'), kind, d);
+      cv.setAttribute('aria-label', POSTCARD.say(d));
+      const name = `primordial-${d.code.split('/')[1].replace('.', '-')}-${kind}.png`;
+      file = new Promise((ok, no) =>
+        cv.toBlob(
+          (b) => (b ? ok(new File([b], name, { type: 'image/png' })) : no(new Error('no picture'))),
+          'image/png',
+        ),
+      );
+      file.then(
+        (f) => (file.now = f),
+        () => {},
+      );
+    };
+    draw();
+    root.querySelectorAll('[data-k]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          SND.sfx('tap');
+          kind = b.dataset.k;
+          root.querySelectorAll('[data-k]').forEach((q) => {
+            q.classList.toggle('sel', q === b);
+            q.setAttribute('aria-pressed', q === b);
+          });
+          draw();
+        }),
+    );
+    who.value = JOURNAL.name(D.author) === JOURNAL.NOBODY ? '' : JOURNAL.name(D.author);
+    who.oninput = () => {
+      D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+      d.by = D.author;
+      save();
+      draw();
+    };
+    on('go', done);
+    if (inApp) return;
+    root.querySelector('[data-save]').onclick = () => {
+      SND.sfx('tap');
+      file.then(download, fail);
+    };
+    root.querySelector('[data-cap]').onclick = () => {
+      SND.sfx('tap');
+      copy(POSTCARD.caption(d, '\nhttps://' + HOME + '/'));
+    };
+    const send = root.querySelector('[data-share]');
+    if (!canSend()) return;
+    send.hidden = false;
+    send.onclick = () => {
+      SND.sfx('tap');
+      const go = (f) =>
+        navigator.share({ files: [f], text: POSTCARD.caption(d, '\nhttps://' + HOME + '/') });
+      (file.now ? go(file.now) : file.then(go)).catch((e) => e.name === 'AbortError' || fail());
+    };
+  }
   function eraWin() {
+    snap = { of: mode, ch: ci, art: W.shot(920, 760) };
     const c = CH[ci],
       r = record(),
       st = STORY[c.key];
     losses = 0;
     SND.sfx('win');
+    W.pull(1.1);
+    W.party([GCOL[c.need], '#ffcf5a', '#59d99a']);
     mode.ribbon = [...ribbon(), ci];
     mode.score = (mode.score || 0) + r.score;
     mode.stars = [...(mode.stars || []), r.stars];
@@ -1419,8 +1858,9 @@
     if (!c.hosts && r.k >= 20 && r.k === S.cells.length) award('fixed');
     const up = checkRank(),
       promo = up
-        ? `<div class="promo">${emblem(up - 1, 64)}<span><small>You have been promoted</small><b>${RANK_TEXT[AGENT.RANKS[up - 1].id]}</b></span></div>`
+        ? `<div class="promo">${emblem(up - 1, 64)}<span><small>New badge</small><b>${RANK_TEXT[AGENT.RANKS[up - 1].id]}</b></span></div>`
         : '';
+    const paper = publishWin(r);
     const last =
       mode.type === 'story'
         ? ci === CH.length - 1
@@ -1428,11 +1868,18 @@
           ? mode.ribbon.length === 3
           : true;
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${r.score} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${promo}${verdict(ci)}<div class="fact"><h3>In real life</h3>${st.fact}</div><button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${counted(r.score)} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button>${paper ? '' : '<button class="quiet" id="pc">Make a postcard</button>'}<button class="quiet" id="rp">How your gene spread</button>`,
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
     const next = () => {
+      if (paper)
+        return review(paper, () =>
+          last && mode.type !== 'practice' ? onward() : postcard(cardData(), onward),
+        );
+      onward();
+    };
+    const onward = () => {
       if (mode.type === 'story') afterWin();
       else if (mode.type === 'daily') last ? dailyEnd() : begin(mode.plan.eras[mode.ribbon.length]);
       else {
@@ -1441,10 +1888,13 @@
       }
     };
     on('nx', next);
+    const mail = () => postcard(cardData(), eraWinAgain);
+    if (!paper) on('pc', mail);
     const html = $('pop').innerHTML;
     function eraWinAgain() {
       show(html);
       on('rp', () => report(eraWinAgain));
+      if (!paper) on('pc', mail);
       on('nx', next);
     }
   }
@@ -1469,29 +1919,76 @@
     if (ci === 0 && early) experiment(ci);
     else cliffhanger(ci, ci === CH.length - 1 ? plan : branch);
   }
-  // Between chapters the family splits, and you follow one branch.
+  // Between chapters the family splits, and you follow one branch. Tapping one shows it on the living cells.
+  const BRANCH_ICON = {
+    careful: 'check',
+    risky: 'mutate',
+    battery: 'atp',
+    grabber: 'share',
+    memory: 'virus',
+    coat: 'shelter',
+    twins: 'grow',
+    hardy: 'shield',
+    crowd: 'glue',
+  };
+  const BRANCH_LOOK = {
+    careful: 'A steady, clear light around the DNA',
+    risky: 'A restless pink light inside',
+    battery: 'Gold grains full of energy',
+    grabber: 'Long hairs that catch loose DNA',
+    memory: 'A violet row of saved virus pieces',
+    coat: 'A thick second skin',
+    twins: 'Two tails, faster, with a wake',
+    hardy: 'A tough green skin',
+    crowd: 'Slime that holds the family together',
+  };
+  // the colony that just won, or a stand-in when the player comes back later
+  function family() {
+    if (S && S.over === 'win' && S.ch === ci && S.cells.length) return S;
+    const q = ENG.startChapter(ci, ENG.makeRng(7), { noEvents: true, traits: mode.traits });
+    ENG.stepGen(q, 'grow');
+    ENG.stepGen(q, 'grow');
+    q.cells.forEach((x) => {
+      x.bad = false;
+      x.g.add(CH[ci].need);
+    });
+    q.gen = 0;
+    return q;
+  }
   function branch() {
     toLab();
+    S = family();
+    S.traits = mode.traits;
+    W.buildEra(S);
     const next = ci + 1,
       bonus = !!(mode.lab && mode.lab.ch === ci && mode.lab.ok),
       offer = ENG.traitOffer(mode.traits, Math.random, bonus ? 4 : 3);
     show(
-      `<div class="hero" style="background:#24597d">${iconSVG('lineage', 48, '#fff')}</div><h2>Your family splits up</h2><p>Over millions of years, different branches became good at different things. <b>Which branch do you follow?</b></p>${bonus ? '<p class="sub">Your supported hypothesis earned you a fourth choice.</p>' : ''}<div class="choices">${offer
-        .map((k) => {
-          const t = TRAITS[k];
-          return `<button class="choice" data-t="${k}"><b>${t.name}</b><span class="up">+ ${chap(t.up)}</span><span class="down">− ${chap(t.down)}</span><i>${t.real}</i></button>`;
-        })
-        .join('')}</div>`,
+      `<h2>Your family splits up</h2><p class="beat">Different branches became good at different things. <b>Which one do you follow?</b></p>${bonus ? '<p class="sub">Your supported hypothesis earned you a fourth choice.</p>' : ''}<div class="draft n${offer.length}">${offer
+        .map(
+          (k) =>
+            `<button data-t="${k}"><i>${iconSVG(BRANCH_ICON[k], 30, '#fff')}</i><b>${TRAITS[k].name}</b></button>`,
+        )
+        .join(
+          '',
+        )}</div><div class="about" role="status"><p class="sub">Tap one to see it on your cells.</p></div><button class="ok" id="lock" disabled>Choose a branch</button>`,
+      { tall: true },
     );
-    document.querySelectorAll('[data-t]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          SND.sfx('shelter');
-          mode.traits = [...mode.traits, b.dataset.t];
-          saveRun(next);
-          begin(next);
-        }),
-    );
+    commit('[data-t]', 'Follow this branch', (b) => {
+      mode.traits = [...mode.traits, b.dataset.t];
+      saveRun(next);
+      begin(next);
+    });
+    document.querySelectorAll('[data-t]').forEach((b) => {
+      const pick = b.onclick,
+        t = TRAITS[b.dataset.t];
+      b.onclick = () => {
+        pick();
+        W.dress([...mode.traits, b.dataset.t]);
+        $('pop').querySelector('.about').innerHTML =
+          `<p class="look">${BRANCH_LOOK[b.dataset.t]}</p><p class="up">+ ${chap(t.up)}</p><p class="down">\u2212 ${chap(t.down)}</p><small>${t.real}</small>`;
+      };
+    });
   }
   function eraLose() {
     const c = CH[ci],
@@ -1499,12 +1996,13 @@
     losses++;
     SND.sfx('lose');
     haptic('heavy');
+    W.pull(1.1);
     if (mode.type === 'daily') return dailyEnd();
     if (mode.lab && !mode.lab.ok) mode.lab.ok = null; // the lab setback only applies to the first try
     const k = haveCount(),
       easier = losses >= 2 && S.diff !== 'easy' && S.diff !== 'first';
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_loss`) || `<div class="hero" style="background:#7a8791">${iconSVG('dead', 46, '#fff')}</div>`}<h2>Your lineage died out</h2><p>${T(st.lose)}${k ? ` You had ${k} and needed ${c.win}.` : ''}</p><div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(st.tip)}</span></div>${verdict(ci)}<div class="fact"><h3>In real life</h3>Almost every species that ever lived has died out. Everything alive today comes from the few that made it.</div><button class="ok red" id="rt">Try this chapter again</button>${easier ? '<button class="quiet" id="ez">Try again on Explorer (easier)</button>' : ''}<button class="quiet" id="rp">What happened?</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_loss`) || `<div class="hero" style="background:#7a8791">${iconSVG('dead', 46, '#fff')}</div>`}<h2>Your lineage died out</h2><p>${T(st.lose)}${k ? ` You had ${k} and needed ${c.win}.` : ''}</p><div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(st.tip)}</span></div>${lore('In real life', `<p>Almost every species that ever lived has died out. Everything alive today comes from the few that made it.</p>${verdict(ci)}`)}${nextUp()}<button class="ok red" id="rt">Try this chapter again</button>${easier ? '<button class="quiet" id="ez">Try again on Explorer (easier)</button>' : ''}<button class="quiet" id="rp">What happened?</button>`,
     );
     const html = $('pop').innerHTML,
       wire = () => {
@@ -1548,9 +2046,10 @@
     save();
     const p = AGENT.progress(ENG, D),
       nx = needs(p);
-    show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}${D.rank ? `<div class="promo">${emblem(D.rank - 1, 64)}<span><small>You are now a</small><b>${RANK_TEXT[AGENT.RANKS[D.rank - 1].id]}</b></span></div>` : ''}<div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${mode.score} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
-  <p>You never picked a single gene. Each one came from a <b>random mistake</b> or from <b>sharing</b>, and nature decided which cells lived.</p><div class="fact"><h3>That is evolution</h3>Phages, first cells, plants and hospital germs all follow the same rule. You learned it from the smallest of them, and used it to help a patient.</div>${nx ? `<p class="sub">Next rank: ${nx}</p>` : ''}
-  ${mode.traits.length ? `<p class="sub">Your branch: ${mode.traits.map((t) => TRAITS[t].name).join(', ')}</p>` : ''}<button class="ok" id="hm">Back to the start</button><button class="quiet" id="pf">Open my credentials</button><button class="quiet" id="sh">Copy my result</button>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`);
+    show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}<div class="promo">${D.rank ? emblem(D.rank - 1, 64) : ''}<span><small>Impact factor ${impact().toFixed(1)}</small><b>${META.LADDER[D.place].name}</b></span></div><div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${counted(mode.score)} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
+  <p>You never picked a single gene. Each one came from a <b>random mistake</b> or from <b>sharing</b>, and nature decided which cells lived.</p><div class="fact"><h3>That is evolution</h3>Phages, first cells, plants and hospital germs all follow the same rule. You learned it from the smallest of them, and used it to help a patient.</div>${nextUp()}${nx ? `<p class="sub">Next badge: ${nx}</p>` : ''}
+  ${mode.traits.length ? `<p class="sub">Your branch: ${mode.traits.map((t) => TRAITS[t].name).join(', ')}</p>` : ''}<button class="ok" id="pc">See your postcard</button><button class="quiet" id="hm">Back to the start</button><button class="quiet" id="pf">Open my credentials</button><button class="quiet" id="sh">Copy my result</button>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`);
+    on('pc', () => postcard(cardData(true), title));
     on('jn', () => {
       title();
       joinIn();
@@ -1562,16 +2061,16 @@
     on('hm', title);
     on('sh', () =>
       copy(
-        `Primordial: I solved 4 billion years of evolution with phages${D.rank ? ' and became ' + RANK_TEXT[AGENT.RANKS[D.rank - 1].id] : ''}. ${mode.score} points, ${total}/${CH.length * 3} stars on ${DIFF[mode.diff].name}.` +
+        `Primordial: I solved 4 billion years of evolution with phages and became ${/^[AEIOU]/.test(META.LADDER[D.place].name) ? 'an' : 'a'} ${META.LADDER[D.place].name}. ${mode.score} points, ${total}/${CH.length * 3} stars on ${DIFF[mode.diff].name}.` +
           link(),
       ),
     );
   }
   // From your hand to the guest that stayed: one long zoom, if the four pictures are there. Then Pip has the last word.
   function ending() {
-    const l = D.set.calm ? ['you_4'] : ['you_1', 'you_2', 'you_3', 'you_4'],
+    const l = still() ? ['you_4'] : ['you_1', 'you_2', 'you_3', 'you_4'],
       all = l.every(PIC);
-    return `${all ? `<figure class="pic dive ${D.set.calm ? 'still' : ''}">${l.map((n, i) => img(n).replace('<img', `<img style="--i:${i}"`)).join('')}</figure>` : ''}${says('pip', `${STILL_HERE.line} <small>${STILL_HERE.text}</small>`, 'inset')}`;
+    return `${all ? `<figure class="pic dive ${still() ? 'still' : ''}">${l.map((n, i) => img(n).replace('<img', `<img style="--i:${i}"`)).join('')}</figure>` : ''}${says('pip', `${STILL_HERE.line} <small>${STILL_HERE.text}</small>`, 'inset')}`;
   }
   const link = (query = '') =>
     inApp || !/^https?:/.test(location.protocol) || !/github\.io$/.test(location.hostname)
@@ -1613,7 +2112,7 @@
       plan = ENG.dailyPlan(date),
       b = D.daily && D.daily.date === date ? D.daily : null;
     show(
-      `${banner('', 'daily') || `<div class="hero" style="background:#24597d">${iconSVG('cal', 46, '#fff')}</div>`}<h2>Daily challenge</h2><p>Three chapters, one life. Everyone who plays today gets the same chapters, traits and luck.</p><div class="dna">${plan.eras.map((i) => `<span class="sub">${geneBadge(CH[i].need, 34)}<br>${CH[i].title}</span>`).join('')}</div><div class="fact"><h3>Today's branch</h3>${plan.traits.map((t) => `<b>${TRAITS[t].name}:</b> ${chap(TRAITS[t].up.toLowerCase())}, but ${chap(TRAITS[t].down.toLowerCase())}.`).join('<br>')}</div>${b ? `<p>Your best today: <b>${b.score} points</b></p>` : ''}<button class="ok" id="go">${b ? 'Play again' : 'Play'}</button>`,
+      `${banner('', 'daily') || `<div class="hero" style="background:#24597d">${iconSVG('cal', 46, '#fff')}</div>`}<h2>Daily challenge</h2><p>Three chapters, one life. Everyone who plays today gets the same chapters, traits and luck.</p><div class="dna">${plan.eras.map((i) => `<span class="sub">${geneBadge(CH[i].need, 34)}<br>${CH[i].title}</span>`).join('')}</div><div class="fact"><h3>Today's branch</h3>${plan.traits.map((t) => `<b>${TRAITS[t].name}:</b> ${chap(TRAITS[t].up.toLowerCase())}, but ${chap(TRAITS[t].down.toLowerCase())}.`).join('<br>')}</div>${b ? `<p>Your best today: <b>${b.score} points</b></p>` : ''}<p class="sub">Every chapter you survive earns an assay fragment, up to 3 a day. Fragments open special issues of <i>Primordial Science</i>.${META.streak(D, date) ? ` Your streak: ${plural(META.streak(D, date), 'day')}.` : ''}</p><button class="ok" id="go">${b ? 'Play again' : 'Play'}</button>`,
       { close() {} },
     );
     on('go', () => {
@@ -1636,7 +2135,10 @@
       best = mode.score > old;
     if (!won) mode.score += ENG.result(S).score;
     if (mode.score > old) D.daily = { date: mode.date, score: mode.score };
+    const earned = META.daily(D, mode.date, mode.ribbon.length);
+    earned.opened.forEach(openIssue);
     save();
+    climb();
     if (won) award('daily');
     const marks = mode.plan.eras
       .map((e, i) =>
@@ -1644,15 +2146,37 @@
       )
       .join(' | ');
     show(
-      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${mode.score} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p>${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button><button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
+      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${counted(mode.score)} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p><div class="tally"><span><b>${D.labStreak}</b>${D.labStreak === 1 ? 'day' : 'days'} in a row</span><span><b>+${counted(earned.gain)}</b>${earned.gain === 1 ? 'fragment' : 'fragments'}</span></div>${earned.opened.length ? `<div class="goalbox">${iconSVG('book', 24, '#8a5d00')}<span>Your fragments opened a special issue: <b>${PAPERS.issues[earned.opened[0]].title}</b> <button class="ba" id="is">Read it</button></span></div>` : nextUp()}${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button>${mode.ribbon.length ? '<button class="quiet" id="pc">Make a postcard</button>' : ''}<button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
     );
-    on('sh', () =>
-      copy(`Primordial daily ${mode.date}\n${marks}\n${mode.score} points` + link('?daily')),
-    );
-    on('ag', () => {
-      title();
-      dailyIntro();
-    });
+    const share = () =>
+        copy(`Primordial daily ${mode.date}\n${marks}\n${mode.score} points` + link('?daily')),
+      again = () => {
+        title();
+        dailyIntro();
+      };
+    const back = $('pop').innerHTML;
+    const wire = () => {
+      on('sh', share);
+      if (mode.ribbon.length)
+        on('pc', () =>
+          postcard(cardData(true), () => {
+            show(back);
+            wire();
+          }),
+        );
+      on('ag', again);
+      on('hm', title);
+      on('is', () =>
+        onePaper(
+          D.publications.find((p) => p.kind === 'issue' && p.ch === earned.opened[0]),
+          () => {
+            show(back);
+            wire();
+          },
+        ),
+      );
+    };
+    wire();
     on('hm', title);
   }
 
@@ -1829,7 +2353,7 @@
     genes: [
       'Genes',
       () =>
-        `<p class="sub">You have found ${Object.keys(GENES).filter((g) => D.genes.includes(g)).length} of ${Object.keys(GENES).length}.</p>` +
+        `<p class="sub">You have found ${Object.keys(GENES).filter((g) => D.genes.includes(g)).length} of ${Object.keys(GENES).length}. Every gene gives you a small boost in later runs, except in the daily, where everyone starts equal.</p>` +
         Object.keys(GENES)
           .map((g) => {
             const f = D.genes.includes(g);
@@ -1838,7 +2362,7 @@
               f ? GCOL[g] : null,
               f ? cap(GENES[g].name) : 'Not found yet',
               f
-                ? `Stands for: ${GENES[g].real}.${PIC(`gene_${g}_a`) && PIC(`gene_${g}_b`) ? ` <button class="ba" data-ba="${g}">Before and after</button>` : ''}`
+                ? `${ENG.PERKS[g] ? `<b class="boost">Boost: ${ENG.PERKS[g].text}</b>` : ''}Stands for: ${GENES[g].real}.${PIC(`gene_${g}_a`) && PIC(`gene_${g}_b`) ? ` <button class="ba" data-ba="${g}">Before and after</button>` : ''}`
                 : 'Keep playing to discover this one.',
             );
           })
@@ -1875,17 +2399,25 @@
     ],
   };
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  function seen(k) {
+    if (!D.news[k]) return;
+    delete D.news[k];
+    save();
+    const b = document.querySelector(`.tray [data-news="${k}"]`);
+    if (b) b.classList.remove('new');
+  }
   const entry = (ic, col, h, p, sub) =>
     `<div class="entry"><div class="coin ${col ? '' : 'off'}" style="background:${col}">${iconSVG(ic, 25, '#fff')}</div><div><h3>${h}</h3>${sub ? `<div class="sub">${sub}</div>` : ''}<p>${p}</p></div></div>`;
   // Choosing a tab draws the card again. Keep the row where it was and the focus on the chosen tab.
   function keepTab(b, draw) {
     const sx = b.parentNode.scrollLeft;
     draw();
-    $('pop').style.animation = 'none';
+    $('pop').classList.add('still');
     document.querySelector('.tabs').scrollLeft = sx;
     document.querySelector(`[data-tab="${b.dataset.tab}"]`).focus({ preventScroll: true });
   }
   function guide(tab = 'play', back) {
+    seen('guide');
     show(
       `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
         .map(
@@ -1919,6 +2451,22 @@
     entry('lock', null, 'Not discovered yet', `Chapter ${CH.indexOf(c) + 1}: ${CASE[c.key].era}.`);
   // ---------- researcher credentials: badges, notebook, awards ----------
   const PAGES = {
+    place: [
+      'Rank',
+      () => {
+        const f = impact(),
+          up = META.LADDER[D.place + 1],
+          papers = D.publications.length,
+          cited = D.publications.reduce((a, p) => a + p.citations, 0),
+          row = (n, v) => `<div><b>${v}</b><span>${n}</span></div>`;
+        return `<div class="promo big">${iconSVG('trophy', 62, '#ffcf5a')}<span><small>Your academic rank</small><b>${META.LADDER[D.place].name}</b></span></div>
+    <div class="tiles">${row('Impact factor', counted(f, 1))}${row(papers === 1 ? 'paper' : 'papers', papers)}${row(cited === 1 ? 'citation' : 'citations', cited)}${row('of the field guide', pct(META.guide(ENG, D, Object.keys(NOTES))))}${row('days in a row', META.streak(D, today()))}${row(D.assayFragments === 1 ? 'assay fragment' : 'assay fragments', D.assayFragments)}</div>
+    ${up ? `<div class="fact"><h3>Next: ${up.name}</h3><div class="goalrow"><span>Impact factor</span><b>${Math.min(f, up.at).toFixed(1)} of ${up.at}</b><i><u style="width:${Math.min(1, f / up.at) * 100}%"></u></i></div></div>` : '<div class="fact"><h3>You reached the top</h3>There is no higher rank. Try Extinction, or teach someone else.</div>'}
+    <h3>What counts</h3><p>A chapter you win brings a paper, and so does a hypothesis that holds up. Papers earn citations when a later win builds on them. The field guide and your longest daily streak count too. You never lose a rank.</p>
+    <ol class="ladder">${META.LADDER.map((r, i) => `<li class="${i <= D.place ? 'got' : ''}"><b>${r.name}</b><small>${i <= D.place ? 'Reached' : `Impact factor ${r.at}`}</small></li>`).join('')}</ol>`;
+      },
+    ],
+    papers: ['Papers', () => paperList()],
     ranks: [
       'Badges',
       () => {
@@ -1926,9 +2474,9 @@
           nx = AGENT.RANKS[D.rank],
           meter = (n, h, t) =>
             `<div class="goalrow"><span>${n}</span><b>${Math.min(h, t)} of ${t}</b><i><u style="width:${Math.min(1, h / t) * 100}%"></u></i></div>`;
-        return `<div class="promo big">${emblem(Math.max(0, D.rank - 1), 86, D.rank > 0)}<span><small>${D.rank ? 'Your rank' : 'No rank yet'}</small><b>${D.rank ? RANK_TEXT[AGENT.RANKS[D.rank - 1].id] : 'New to the lab'}</b></span></div>
-    ${nx ? `<div class="fact"><h3>Next: ${RANK_TEXT[nx.id]}</h3>${meter('Chapters solved', p.done, nx.done)}${nx.supported ? meter('Hypotheses supported', p.supported, nx.supported) : ''}${nx.three ? meter('Eras with 3 stars', p.three, nx.three) : ''}<small class="src">An era is solved when you have won it and logged its phage discovery.</small></div>` : '<div class="fact"><h3>You reached the top</h3>There is no higher rank. Try Extinction, or teach someone else.</div>'}
-    <div class="ranks">${AGENT.RANKS.map((r, i) => `<div class="${i < D.rank ? 'got' : ''} ${i === D.rank ? 'next' : ''}">${emblem(i, 58, i < D.rank)}<b>${RANK_TEXT[r.id]}</b><small>${i < D.rank ? 'Earned' : `Solve ${plural(r.done, 'era')}${r.supported ? `, ${r.supported} supported hypotheses, one 3-star era` : ''}`}</small></div>`).join('')}</div>`;
+        return `<div class="promo big">${emblem(Math.max(0, D.rank - 1), 86, D.rank > 0)}<span><small>${D.rank ? 'Your badge' : 'No badge yet'}</small><b>${D.rank ? RANK_TEXT[AGENT.RANKS[D.rank - 1].id] : 'New to the lab'}</b></span></div>
+    ${nx ? `<div class="fact"><h3>Next: ${RANK_TEXT[nx.id]}</h3>${meter('Chapters solved', p.done, nx.done)}${nx.supported ? meter('Hypotheses supported', p.supported, nx.supported) : ''}${nx.three ? meter('Chapters with 3 stars', p.three, nx.three) : ''}<small class="src">A chapter is solved when you have won it and logged its phage discovery.</small></div>` : '<div class="fact"><h3>You reached the top</h3>This is the highest badge. Try Extinction, or teach someone else.</div>'}
+    <div class="ranks">${AGENT.RANKS.map((r, i) => `<div class="${i < D.rank ? 'got' : ''} ${i === D.rank ? 'next' : ''}">${emblem(i, 58, i < D.rank)}<b>${RANK_TEXT[r.id]}</b><small>${i < D.rank ? 'Earned' : `Solve ${plural(r.done, 'chapter')}${r.supported ? `, ${r.supported} supported hypotheses, one 3-star chapter` : ''}`}</small></div>`).join('')}</div>`;
       },
     ],
     book: [
@@ -1946,7 +2494,8 @@
     ],
     awards: ['Awards', () => trophyList()],
   };
-  function profile(tab = 'ranks', back) {
+  function profile(tab = 'place', back) {
+    seen('creds');
     show(
       `<h2>Researcher credentials</h2><div class="tabs" role="tablist">${Object.entries(PAGES)
         .map(
@@ -1956,6 +2505,7 @@
         .join('')}</div><div role="tabpanel">${PAGES[tab][1]()}</div>`,
       { wide: true, close: back || (() => {}) },
     );
+    if (tab === 'papers') wirePapers();
     document.querySelectorAll('[data-tab]').forEach(
       (b) =>
         (b.onclick = () => {
@@ -1963,6 +2513,238 @@
           keepTab(b, () => profile(b.dataset.tab, back));
         }),
     );
+  }
+  // ---------- Primordial Science, the journal ----------
+  // JOURNAL holds the rules, this part shows them. A new paper goes through peer review once, right after it was earned.
+  const issueOf = (p) => p.kind === 'issue' && PAPERS.issues.find((q) => q.key === p.trait);
+  const paperColor = (p) => GCOL[p.gene] || (issueOf(p) || {}).color || '#1b8a72';
+  const signed = (p) => (issueOf(p) ? 'The editors of Primordial Science' : D.author);
+  const coverOf = (p) => JOURNAL.cover(p, signed(p), paperColor(p));
+  function publishWin(r) {
+    const c = CH[ci],
+      x = {
+        kind: 'win',
+        ch: ci,
+        key: c.key,
+        gene: c.need,
+        trait: (mode.traits || []).slice(-1)[0] || '',
+        traits: mode.traits || [],
+        run: runSeed + ':' + bot.acts.join(''),
+        date: today(),
+        gens: c.gens,
+        stars: r.stars,
+        n: S.cells.length,
+        k: S.cells.filter((q) => q.g.has(c.carrier || c.need) && !q.bad).length,
+        tree: JOURNAL.family(
+          kin,
+          S.cells.filter((q) => !q.bad).map((q) => q.id),
+        ),
+      },
+      fresh = JOURNAL.publish(D, PAPERS, x),
+      cited = JOURNAL.cite(D, x, fresh);
+    if (cited.length)
+      toast(
+        iconSVG('book', 24, '#ffcf5a'),
+        `+${plural(cited.length, 'citation')}`,
+        cited.length > 1 ? 'Your win builds on your earlier papers.' : cited[0].title,
+      );
+    if (fresh || cited.length) news('creds');
+    save();
+    climb();
+    return fresh;
+  }
+  function publishLab(i, c, L, bold) {
+    const k = CH[i].key,
+      p = JOURNAL.publish(D, PAPERS, {
+        kind: 'lab',
+        ch: i,
+        key: k,
+        gene: CH[i].need,
+        trait: c ? 'classic' : 'dilemma',
+        run: '',
+        date: today(),
+        title: L.name,
+        after: L.src,
+        bold: bold ? 1 : null,
+        bars: L.chart.bars.slice(0, 6).map(([n, v]) => [n, v]),
+      });
+    if (p) news('creds');
+    save();
+    climb();
+    return p;
+  }
+  function openIssue(i) {
+    const q = PAPERS.issues[i];
+    JOURNAL.publish(D, PAPERS, {
+      kind: 'issue',
+      id: 'issue' + (i + 1),
+      ch: i,
+      trait: q.key,
+      title: q.title,
+      note: q.note,
+      date: today(),
+    });
+    news('creds');
+  }
+  // Under review, a remark from Reviewer 2, the stamp. About two and a half seconds, and a tap skips to the end.
+  function review(p, done, lab) {
+    const note =
+        p.kind === 'lab'
+          ? PAPERS.lab[JOURNAL.hash(p.id) % PAPERS.lab.length]
+          : PAPERS.notes[CH[p.ch].key],
+      ask = !D.author;
+    show(
+      `<div class="review" data-step="0"><div class="paper">${coverOf(p)}<b class="stamp" aria-hidden="true">Accepted</b></div><div class="verdict"><h2>Primordial Science</h2><p class="status" role="status">Under review</p><blockquote><small>Reviewer 2</small>${note}</blockquote></div></div><div class="after" hidden>${ask ? `<label class="sign">Whose name goes on it?<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>A nickname is fine. It stays on this device.</small></label>` : ''}${shareRow()}</div><button class="ok" id="go" hidden>Carry on</button>`,
+      { lab },
+    );
+    const box = $('pop').querySelector('.review'),
+      stage = [
+        () => SND.sfx('data'),
+        () => {},
+        () => {
+          SND.sfx('stamp');
+          haptic('heavy');
+          W.party();
+        },
+        () => {
+          SND.sfx('badge');
+          $('pop').querySelector('.after').hidden = false;
+          $('go').hidden = false;
+          $('go').focus({ preventScroll: true });
+        },
+      ];
+    let at = -1,
+      t = 0;
+    const step = () => {
+      if (!box.isConnected) return;
+      stage[++at]();
+      box.dataset.step = at;
+      if (at === 2) box.querySelector('.status').textContent = 'Accepted';
+      if (at < 3) t = setTimeout(step, still() ? 0 : [700, 1100, 700][at]);
+    };
+    box.onclick = () => {
+      clearTimeout(t);
+      while (at < 3) {
+        step();
+        clearTimeout(t);
+      }
+    };
+    step();
+    const who = $('who');
+    if (who) {
+      who.oninput = () => {
+        const s = box.querySelector('.paper svg');
+        s.outerHTML = JOURNAL.cover(p, JOURNAL.name(who.value), paperColor(p));
+      };
+      who.onkeydown = (e) => e.key === 'Enter' && $('go').click();
+    }
+    const sign = () => {
+      if (who) D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+      save();
+    };
+    wireShare($('pop'), p, sign);
+    on('go', () => {
+      sign();
+      done();
+    });
+  }
+  const paperList = () => {
+    const l = D.publications,
+      n = l.reduce((a, p) => a + p.citations, 0);
+    return `<p class="sub">${plural(l.length, 'paper')}, ${plural(n, 'citation')}. <i>Primordial Science</i> is an imaginary journal.</p>${
+      l.length
+        ? `<label class="sign">Name on your papers<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="${JOURNAL.name(D.author).replace(/["&]/g, (c) => `&#${c.charCodeAt(0)};`)}" placeholder="${JOURNAL.NOBODY}"><small>It stays on this device.</small></label><div class="papers">${l
+            .map(
+              (p, i) =>
+                `<article><button class="paper" data-p="${i}" aria-label="Open ${p.title.replace(/"/g, '')}">${coverOf(p)}</button><div><b>${p.title}</b><small>${JOURNAL.doi(p)}</small><small>${p.kind === 'issue' ? 'Special issue' : p.citations ? `Cited ${p.citations === 1 ? 'once' : p.citations + ' times'}` : 'Not cited yet'}</small></div></article>`,
+            )
+            .reverse()
+            .join('')}</div>`
+        : `<div class="fact"><h3>Nothing published yet</h3>Win a chapter, or get a hypothesis right in the lab. Reviewer 2 is waiting.</div>`
+    }`;
+  };
+  function wirePapers() {
+    const who = $('who');
+    if (who)
+      who.onchange = () => {
+        D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+        save();
+        document
+          .querySelectorAll('[data-p]')
+          .forEach((b) => (b.innerHTML = coverOf(D.publications[b.dataset.p])));
+      };
+    document.querySelectorAll('[data-p]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          SND.sfx('tap');
+          onePaper(D.publications[b.dataset.p]);
+        }),
+    );
+  }
+  function onePaper(p, back = () => profile('papers')) {
+    const q = issueOf(p);
+    show(
+      `<div class="single"><div class="paper">${coverOf(p)}</div></div>${q ? `<h2>${q.title}</h2><p>${q.text}</p><small class="src">${q.src}</small>` : ''}<div class="after">${shareRow()}</div>`,
+      { close: back },
+    );
+    wireShare($('pop'), p, () => {});
+  }
+  // Saving and sharing a cover. The iPhone app has neither, so there it suggests a screenshot.
+  const shareRow = () =>
+    inApp
+      ? '<p class="sub">Take a screenshot to keep the cover.</p>'
+      : `<div class="sending"><button data-save>${iconSVG('save', 19)} Save cover</button><button data-share hidden>${iconSVG('send', 19)} Share</button></div>`;
+  function toPNG(svg, w, h) {
+    return new Promise((ok, no) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(im, 0, 0, w, h);
+        c.toBlob((b) => (b ? ok(b) : no(new Error('no picture'))), 'image/png');
+      };
+      im.onerror = no;
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  function download(f) {
+    const a = document.createElement('a'),
+      u = URL.createObjectURL(f);
+    a.href = u;
+    a.download = f.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast(iconSVG('check', 24, '#59d99a'), 'Picture saved', 'Look in your downloads.');
+  }
+  const canSend = () =>
+    !!navigator.canShare &&
+    navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] });
+  function wireShare(root, p, sign) {
+    const keep = root.querySelector('[data-save]'),
+      send = root.querySelector('[data-share]');
+    if (!keep) return;
+    const file = async () => {
+      sign();
+      const b = await toPNG(coverOf(p), 1200, 1600);
+      return new File([b], `primordial-science-${p.id.replace('.', '-')}.png`, {
+        type: 'image/png',
+      });
+    };
+    const fail = () =>
+      toast(iconSVG('close', 24, '#ff8a8a'), 'Could not make the picture', 'Try a screenshot.');
+    keep.onclick = () => {
+      SND.sfx('tap');
+      file().then(download, fail);
+    };
+    if (!canSend()) return;
+    send.hidden = false;
+    send.onclick = () => {
+      SND.sfx('tap');
+      file()
+        .then((f) => navigator.share({ files: [f], text: p.title + link() }))
+        .catch((e) => e.name === 'AbortError' || fail());
+    };
   }
   function trophyList() {
     const n = Object.keys(TROPHIES).filter((k) => D.ach[k]).length;
@@ -1989,7 +2771,7 @@
     const s = D.set;
     show(
       `<h2>Settings</h2><label class="set">Music<input type="range" id="vm" min="0" max="1" step=".05" value="${s.music}" aria-valuetext="${pct(s.music)}"><span class="vol" aria-hidden="true">${pct(s.music)}</span></label><label class="set">Sound effects<input type="range" id="vs" min="0" max="1" step=".05" value="${s.sfx}" aria-valuetext="${pct(s.sfx)}"><span class="vol" aria-hidden="true">${pct(s.sfx)}</span></label>
-  <label class="set"><span>Calm mode<small>No screen shake, camera drift or moving pictures</small></span><input type="checkbox" id="calm" ${s.calm ? 'checked' : ''}></label><label class="set"><span>Open every chapter<small>Handy for teachers</small></span><input type="checkbox" id="open" ${s.open ? 'checked' : ''}></label>
+  <label class="set"><span>Calm mode<small>No screen shake, camera drift or moving pictures</small></span><input type="checkbox" id="calm" ${s.calm ? 'checked' : ''}></label><label class="set"><span>Vibration<small>Short taps on phones that support it</small></span><input type="checkbox" id="buzz" ${s.buzz ? 'checked' : ''}></label><label class="set"><span>Open every chapter<small>Handy for teachers</small></span><input type="checkbox" id="open" ${s.open ? 'checked' : ''}></label>
   <div class="set" style="display:block">Difficulty for new games<div class="seg">${LEVELS.map(
     (k) =>
       `<button data-d="${k}" class="${s.diff === k ? 'sel' : ''}" aria-pressed="${s.diff === k}">${DIFF[k].name}</button>`,
@@ -2016,9 +2798,13 @@
     $('vs').onchange = () => SND.sfx('star', 1);
     $('calm').onchange = (e) => {
       s.calm = e.target.checked;
-      W.calm(s.calm);
-      MOVE.calm(s.calm);
+      settle();
       save();
+    };
+    $('buzz').onchange = (e) => {
+      s.buzz = e.target.checked;
+      save();
+      haptic('light');
     };
     $('open').onchange = (e) => {
       s.open = e.target.checked;
@@ -2042,7 +2828,7 @@
       calm = wipe.textContent;
     wipe.onclick = () => {
       if (!sure) {
-        wipe.textContent = 'Tap again to erase stars, ranks, your notebook and your saved story';
+        wipe.textContent = 'Tap again to erase your ranks, papers, notebook and saved story';
         // stand down after five seconds, so a stray tap later can't erase anything
         sure = setTimeout(() => {
           sure = 0;
@@ -2054,6 +2840,7 @@
       const keep = D.set;
       D = blank();
       D.set = keep;
+      META.clean(ENG, D);
       save();
       title();
     };
@@ -2144,7 +2931,7 @@
       go = (b, soft) =>
         road.scrollTo({
           left: b.parentElement.offsetLeft - road.clientWidth / 2 + b.offsetWidth / 2,
-          behavior: soft && !D.set.calm ? 'smooth' : 'auto',
+          behavior: soft && !still() ? 'smooth' : 'auto',
         });
     go(stops.find((b) => +b.dataset.e === at) || stops[0]);
     stops.forEach((b, i) => {
@@ -2164,6 +2951,9 @@
         }),
     );
   }
+  // One piece of the ring around the main button for every chapter of the story.
+  const ring = (done) =>
+    `<svg class="ring" viewBox="0 0 284 88" aria-hidden="true">${CH.map((_, i) => `<rect class="${i < done ? 'done' : i === done ? 'now' : ''}" x="3" y="3" width="278" height="82" rx="41" pathLength="800" stroke-dasharray="84 716" stroke-dashoffset="${-i * 100 - 8}"/>`).join('')}</svg>`;
   function title() {
     timers++;
     busy = false;
@@ -2190,14 +2980,21 @@
     demo.gen = 0;
     demo.over = null;
     S = demo;
-    W.buildEra(demo, { title: true });
+    const mine = D.publications.filter((p) => GCOL[p.gene]).pop();
+    W.buildEra(demo, {
+      title: true,
+      honor: mine && { place: D.place, color: GCOL[mine.gene] },
+    });
     SND.era('title');
     SND.setTension(0.1);
     const r = D.run;
     $('title').classList.remove('hidden');
+    const pill = (id, t) => `<button id="${id}">${t}</button>`,
+      small = (id, ic, t, k) =>
+        `<button id="${id}" ${k ? `data-news="${k}"` : ''} class="${k && D.news[k] ? 'new' : ''}"><i>${ic}</i>${t}${k && D.news[k] ? '<span class="sr">, something new</span>' : ''}</button>`;
     $('title').innerHTML =
-      `<header><h1 class="logo" data-word="Primordial">Primordial</h1><p class="tag">Guide a family of cells through 4 billion years of evolution.</p></header><nav class="menu">${r ? `<button class="ok" id="tc">Continue<small>${CH[r.ch].title}, ${DIFF[r.diff].name}</small></button>` : ''}
-   <button class="${r ? 'tile' : 'ok'}" id="tn">${r ? iconSVG('play', 22, '#fff') + 'New story' : 'Play<small>No biology needed</small>'}</button><button class="tile" id="td">${iconSVG('cal', 22, '#fff')}Daily</button><button class="tile" id="te">${iconSVG('lineage', 22, '#fff')}Chapters</button><button class="tile" id="tg">${iconSVG('book', 22, '#fff')}Field guide</button><button class="tile" id="tt">${D.rank ? emblem(D.rank - 1, 24) : iconSVG('trophy', 22, '#fff')}Credentials</button><button class="tile" id="ts">${iconSVG('sound', 22, '#fff')}Settings</button>${r ? '' : `<button class="tile" id="tf">${iconSVG('target', 22, '#fff')}Difficulty</button>`}${inApp ? '' : '<button class="quiet" id="tj">Free and open source. Help build it</button>'}</nav>`;
+      `<header><h1 class="logo" data-word="Primordial">Primordial</h1><p class="tag">Guide a family of cells through 4 billion years of evolution.</p></header><nav class="menu" aria-label="Play"><button class="main" id="${r ? 'tc' : 'tn'}">${ring(r ? (r.ribbon || []).length : 0)}<b>${r ? 'Continue' : 'Play'}</b><small>${r ? `Chapter ${r.ch + 1}: ${CH[r.ch].title}<span class="sr">, ${(r.ribbon || []).length} of ${CH.length} chapters done</span>` : 'No biology needed'}</small></button><div class="pills">${r ? pill('tn', 'New story') : ''}${pill('td', `Daily${META.streak(D, today()) ? `<em><span class="sr">, your streak: </span>${META.streak(D, today())}</em>` : ''}`)}${pill('te', 'Chapters')}${r ? '' : pill('tf', 'Difficulty')}</div></nav>
+   <footer><nav class="tray" aria-label="More">${small('tg', iconSVG('book', 24, '#fff'), 'Field guide', 'guide')}${small('tt', D.rank ? emblem(D.rank - 1, 26) : iconSVG('trophy', 24, '#fff'), 'Credentials', 'creds')}${small('ts', iconSVG('sound', 24, '#fff'), 'Settings')}</nav>${inApp ? '' : '<button class="quiet" id="tj">Free and open source. Help build it</button>'}</footer>`;
     on('tc', () => {
       mode = {
         type: 'story',
@@ -2294,8 +3091,8 @@
   SND.setVol('sfx', D.set.sfx);
   SND.setMuted(D.set.muted);
   drawMute();
-  MOVE.calm(D.set.calm);
-  W.calm(D.set.calm);
+  settle();
+  LESS.addEventListener && LESS.addEventListener('change', settle);
   if (!W.webgl)
     show(
       `<h2>3D isn't available</h2><p>This browser can't show 3D graphics. WebGL may be turned off. Try a recent version of Safari, Chrome, Edge or Firefox.</p>`,

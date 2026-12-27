@@ -1595,6 +1595,10 @@ const HONEST = [
     'Each lab experiment copies the idea of a published one. We made up most of the numbers to show the same pattern clearly. The charts say when they are real.',
   ],
   [
+    'Your papers are not real papers',
+    'Primordial Science is an imaginary journal, and no peer review takes two seconds. A real impact factor measures journals: how often their articles are cited. It says little about one person or one paper, and many scientists would like to stop using it that way. The Nobel Prize has nothing to do with this game either.',
+  ],
+  [
     'The pictures are illustrations',
     'They were made with an AI image generator, so sizes, colors and details are often off. Tap a lab picture to see what it gets wrong. In the story pictures, real cells would be far smaller than the sand grains.',
   ],
@@ -1646,6 +1650,9 @@ const SOURCES = [
   'van Houte S. et al. (2016) The diversity-generating benefits of a prokaryotic adaptive immune system. Nature 532:385. doi:10.1038/nature17436',
   'Meyer J. et al. (2016) Ecological speciation of bacteriophage lambda in allopatry and sympatry. Science 354:1301. doi:10.1126/science.aai8446',
   'Borin J. et al. (2021) Coevolutionary phage training leads to greater bacterial suppression and delays the evolution of phage resistance. PNAS 118:e2104592118. doi:10.1073/pnas.2104592118',
+  'Bergh O. et al. (1989) High abundance of viruses found in aquatic environments. Nature 340:467. doi:10.1038/340467a0',
+  "Al-Shayeb B. et al. (2020) Clades of huge phages from across Earth's ecosystems. Nature 578:425. doi:10.1038/s41586-020-2007-4",
+  'Billington O. and Gillespie S. (2001) Estimation of mutation rates in antibiotic research. Methods Mol Med 48:227. doi:10.1385/1-59259-077-2:227',
   'Phage papers and DOIs were found through PubMed.',
 ];
 const TROPHIES = {
@@ -1664,4 +1671,81 @@ const TROPHIES = {
   notes: ['Full notebook', 'Log all 8 phage discoveries and all 6 field notes'],
   curious: ['Microscope', 'Inspect 10 cells'],
   observer: ['Sharp eye', 'Study every label in 3 figures'],
+};
+// The words of the journal. Titles are put together in journal.js.
+const PAPERS = {
+  topics: {
+    soup: { gene: 'a food-maker gene', crisis: 'the end of free food' },
+    swap: { gene: 'a heat-shield gene', crisis: 'a boiling sea' },
+    nitro: { gene: 'a nitrogen-grabber gene', crisis: 'the nitrogen famine' },
+    oxygen: { gene: 'an oxygen-armor gene', crisis: 'the oxygen crisis' },
+    merger: { gene: 'a power-sharing gene', crisis: 'the great merger' },
+    together: { gene: 'a cell-glue gene', crisis: 'a sea of hunters' },
+    land: { gene: 'a sun-shield gene', crisis: 'the move onto land' },
+    today: { gene: 'an antibiotic-resistance gene', crisis: 'three doses of antibiotics' },
+  },
+  who: {
+    none: 'one family of cells',
+    careful: 'careful copiers',
+    risky: 'risky copiers',
+    battery: 'cells with big batteries',
+    grabber: 'gene grabbers',
+    memory: 'cells with virus memory',
+    coat: 'cells with tough coats',
+    twins: 'fast dividers',
+    hardy: 'a hardy line of cells',
+    crowd: 'cells that live close together',
+  },
+  // Reviewer 2 has read everything and is never quite happy
+  notes: {
+    soup: 'The authors are single cells. Unusual, but the data are fine.',
+    swap: 'The authors took a gene from a neighbor. They did say thank you.',
+    nitro: 'Two lucky mistakes in a row? I counted them twice. Fine.',
+    oxygen: 'Please add more oxygen. No, wait. Please do not.',
+    merger: 'One author now lives inside another author. We updated the address.',
+    together: 'I asked to meet the authors one by one. They refused to let go.',
+    land: 'The plants say they had no help. The DNA says otherwise.',
+    today: 'Excellent work. I am now worried.',
+  },
+  // Opened with assay fragments from the daily. Everything in them is real.
+  issues: [
+    {
+      key: 'jackpot',
+      color: '#c22f2f',
+      title: 'The slot machine that explained evolution',
+      text: "In 1943, Salvador Luria and Max Delbrück showed that bacteria don't become resistant to phages because they need to. The change happens by luck, before the phages arrive. It is said that Luria had the idea while watching a slot machine: most cultures get almost nothing, and now and then one hits the jackpot, because a lucky cell turned up early and had time to multiply.",
+      src: 'Luria and Delbrück 1943, Genetics; Billington and Gillespie 2001, Methods Mol Med',
+      note: 'Six cultures. One of them hit the jackpot early.',
+    },
+    {
+      key: 'sea',
+      color: '#0f6f9c',
+      title: 'A quarter of a billion viruses in a few drops of water',
+      text: 'For a long time, people thought clean water held few viruses. In 1989, a team in Norway counted them with a new method and found up to 250 million in a single milliliter. That is about twenty drops. Most of them are thought to be phages, so a swim in a lake is a swim through phages. They only infect bacteria.',
+      src: 'Bergh and colleagues 1989, Nature',
+      note: 'Every dot stands for a million viruses in one milliliter',
+    },
+    {
+      key: 'giants',
+      color: '#7a4fd0',
+      title: 'Phages so big that they carry their own CRISPR',
+      text: 'Most phages are tiny packets with few genes. In 2020, researchers read DNA from lakes, soils, oceans and animals, and found hundreds of huge ones. The largest one they found has 735,000 letters of DNA, about 15 times as many as phage lambda from the lab. Some carry their own CRISPR systems, and may use them against other phages.',
+      src: 'Al-Shayeb and colleagues 2020, Nature',
+      note: 'The DNA of two phages, drawn to scale',
+    },
+    {
+      key: 'rescue',
+      color: '#13694f',
+      title: 'Nine phages against one infection',
+      text: "A 68-year-old patient in California kept getting worse from an infection that antibiotics couldn't stop. Two laboratories searched for phages that attack exactly those bacteria, and found nine. After doctors gave them to the patient, the infection cleared and the patient recovered. It was one case, not proof for everybody, and phage therapy is still being tested.",
+      src: 'Schooley and colleagues 2017, Antimicrobial Agents and Chemotherapy',
+      note: 'Nine different phages, one kind of bacterium',
+    },
+  ],
+  lab: [
+    'I would have done it differently. It would not have worked.',
+    'Somebody did this first, and it still works. That is the whole point.',
+    'Nice bars. I measured them with a ruler.',
+    'I hoped to find a mistake. I found a good control instead.',
+  ],
 };

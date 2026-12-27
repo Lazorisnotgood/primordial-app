@@ -30,6 +30,10 @@ All paths are inside `Primordial/Web/`.
 
 **Change the story.** The gossip, rumors and cliffhangers are in `js/chapters.js`. Lines have at most 25 words, lines during the game at most 9. A cell may be wrong, but the `truth` line has to be right.
 
+**Change the journal.** The headlines, Reviewer 2 and the special issues are in `PAPERS` in `js/content.js`. How a cover looks is in `js/journal.js`, and the postcard is in `js/postcard.js`. The tests draw every headline in both sizes and fail if a word leaves the page. What earns impact is in `js/meta.js`.
+
+**Change how a branch looks.** Each one is a line in `LOOKS` in `js/life.js`. Pick something real cells have.
+
 **Change the music.** The tunes, chords and players of each chapter are in `js/music.js`, written as `step:length`. 0 is the home note, and a bar has 16 sixteenths. Keep the three notes that Chapter 1 begins with, because they return in every chapter. The tests check bar lengths, clashes and the range of each instrument, but only your ears can tell if it's beautiful. How the instruments sound is in `js/audio.js`.
 
 **Add a story picture.** Save it as WebP, 1280 by 720 and under 120 KB, in `assets/images/`. Add its name to `PICS` in `js/chapters.js` with alt text, and to the list in `sw.js`. If you replace a picture that moves, take its name out of `MOTION` too. Look for mistakes first: bacteria have no nucleus, and there were no fish or plants before Chapter 7.

@@ -51,9 +51,11 @@ YOUR LAB
 • Eight illustrated figures to explore label by label
 • Dr. Phage-Bot, a research agent that spots patterns and asks questions, without giving the answer away
 • A notebook that fills up with your discoveries
-• Seven research ranks, from Early Researcher I to Primordial Distinguished Scientist
+• Primordial Science, an imaginary journal that prints your papers, with a very strict reviewer
+• Seven badges, and four academic ranks from Lab Intern to Nobel Laureate
+• A postcard of your own colony after every chapter
 
-Between eras your family splits, and you choose which branch to follow. Surprise events, a daily challenge, awards and three difficulty levels keep every run different. The music, with sitar, Persian fiddle and synth, is made live and rises with the danger.
+Between eras your family splits, and you choose which branch to follow. You see it on your cells: gold energy stores, thick coats, a second tail. Surprise events, a daily challenge, awards and three difficulty levels keep every run different. The music, with sitar, Persian fiddle and synth, is made live and rises with the danger.
 
 Every gene you win joins your lineage's DNA and travels with you into the next era.
 

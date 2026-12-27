@@ -72,6 +72,14 @@ Every chapter starts with gossip. Murmur has heard something, Grudge has survive
 </tr>
 </table>
 
+## Publish what you find
+
+Win a chapter, and *Primordial Science* prints your paper. It's an imaginary journal with a real Reviewer 2, who is never quite happy. Later wins cite your earlier papers, and your impact factor takes you from Lab Intern to Nobel Laureate.
+
+At the end you get a postcard of **your own colony**, with every branch you followed visible on the cells. The game draws it on your device, as a story or a post.
+
+<img src="docs/media/postcard.webp" width="860" alt="Two postcards from the game. Under the name Primordial Science, each shows a photograph of blue cells that all carry a new gene, the headline How fast dividers survived the oxygen crisis, and four numbers: years survived, lineage rank, impact factor and mutations unlocked.">
+
 ## Find the mistake
 
 One thing in this picture can't exist inside a bacterium. Can you spot it?
@@ -92,6 +100,7 @@ This is an old picture from the game. We have since fixed it. Our lab pictures w
 ## Why you might like it
 
 - **Honest odds.** The chances on the buttons are the ones the game uses. Automated players test the balance of every chapter.
+- **You see it happen.** Cells shrink when they starve, light up when a gene spreads, and change with every branch your family takes.
 - **An agent without AI.** Dr. Phage-Bot is a short, readable list of rules. It asks questions instead of giving answers.
 - **Music that evolves.** Chapter 1 starts with three notes. Each chapter copies them and changes something, like a gene, until the finale plays the whole tune. You hear a sitar, a kamancheh (a Persian fiddle), a reed flute, a santur and a synth, all worked out by code while you play. There isn't a single audio file.
 - **Private and offline.** No accounts, ads, tracking or outside requests. After one visit, it works without a connection.
@@ -147,18 +156,20 @@ flowchart LR
   engine["engine.js: rules and odds"] --> ui["ui.js: screens and game flow"]
   agent["agent.js: Dr. Phage-Bot and ranks"] --> ui
   content["content.js: all the story text"] --> ui
+  journal["journal.js, meta.js, postcard.js: papers, ranks, postcards"] --> ui
   ui --> world["world.js: 3D scenes"]
   ui --> audio["audio.js: players and sound effects"]
   music["music.js: the tunes"] --> audio
   engine --> tests["tests: automated players"]
   agent --> tests
+  journal --> tests
   music --> tests
 ```
 
 <details>
 <summary><b>All eight chapters, their experiments and rewards</b> (spoilers)</summary>
 
-| Chapter | Dilemma (second visit) | Classic experiment (first visit) | Advantage if supported | Rank for solving this many chapters |
+| Chapter | Dilemma (second visit) | Classic experiment (first visit) | Advantage if supported | Badge for solving this many chapters |
 |---|---|---|---|---|
 | The Soup | Ancestral Phage: grip or burst | mutation comes before the test | Grow finds genes 1.4x as often | 1: Early Researcher I |
 | The Great Swap | Receptor Adaptation: diversify or switch | phages swap genes in one host | Share 1.2x | 2: Early Researcher II |
@@ -169,7 +180,7 @@ flowchart LR
 | Onto Land | Synthetic Co-Evolution: depolymerase or cocktail | phages carry useful genes | one founder has the handshake gene | 7: Senior Researcher II |
 | The Antibiotic | Primordial Apex: is there a final winner? | escaping the phage costs drug resistance | Share 1.25x | 8: Primordial Distinguished Scientist, plus 6 supported hypotheses and one 3-star chapter |
 
-A chapter counts as solved when it is won and its discovery is logged. Ranks are never taken away. The daily challenge has no experiments, so it is the same for everyone.
+A chapter counts as solved when it is won and its discovery is logged. Badges and academic ranks are never taken away. Every gene you find gives a small boost in later runs. The daily challenge has no experiments and no boosts, so it is the same for everyone.
 
 </details>
 

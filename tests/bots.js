@@ -98,6 +98,7 @@ function rate(i, bot, N = 1500, opt) {
 module.exports = { BOTS, play, rate };
 // node tests/bots.js [era key] [difficulty]; run eras in parallel, for example:
 //   for e in soup swap nitro oxygen merger together land today; do node tests/bots.js $e & done; wait
+// PERKS=1 plays with every boost from the field guide.
 if (require.main === module) {
   const p = (x) => (x * 100).toFixed(0).padStart(4) + '%',
     [, , era, diff = 'normal'] = process.argv;
@@ -115,10 +116,11 @@ if (require.main === module) {
   check('difficulty', diff, Object.keys(E.DIFF));
   CH.forEach((c, i) => {
     if (era && era !== c.key) return;
-    const x = rate(i, 'expert', 120, { diff });
+    const perks = process.env.PERKS ? Object.keys(E.PERKS) : [];
+    const x = rate(i, 'expert', 120, { diff, perks });
     const o = Object.keys(BOTS)
       .filter((b) => b !== 'expert')
-      .map((b) => b + p(rate(i, b, 600, { diff }).win));
+      .map((b) => b + p(rate(i, b, 600, { diff, perks }).win));
     console.log(
       diff.padEnd(7),
       c.key.padEnd(9),
