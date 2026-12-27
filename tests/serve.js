@@ -4,7 +4,7 @@ const http = require('node:http'),
   path = require('node:path');
 const root = path.join(__dirname, '../Primordial/Web'),
   docs = path.join(__dirname, '../docs'),
-  port = 8000;
+  port = Number(process.env.PORT) || 8000;
 const pages = new Set(['/support.html', '/privacy.html', '/404.html']);
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -39,7 +39,7 @@ const server = http.createServer(async (req, res) => {
 server.on('error', (err) => {
   console.error(
     err.code === 'EADDRINUSE'
-      ? `Port ${port} is already in use. Is the game already running? Stop the other program and try again.`
+      ? `Port ${port} is already in use. Is the game already running? Stop the other program, or choose another port with PORT=8080 npm start.`
       : err.message,
   );
   process.exit(1);
