@@ -1380,10 +1380,12 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   // A new scene is built within one frame. The last look at the old one stays on top as a picture and fades away.
   // It is copied right after drawing, so the 3D canvas doesn't have to keep its picture (preserveDrawingBuffer is slow).
   let veiled = -1e9;
+  // Phones take the graphics memory away now and then. Until it is back, nothing can be drawn.
+  const gone = () => renderer.getContext().isContextLost();
   function veil() {
     const now = performance.now(),
       c = $('fade');
-    if (!renderer || !S || resting || now - veiled < 250) return; // two changes at once are one change
+    if (!renderer || !S || resting || gone() || now - veiled < 250) return; // two changes at once are one change
     veiled = now;
     renderer.render(scene, camera);
     c.width = innerWidth;
@@ -1392,6 +1394,52 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     c.className = '';
     void c.offsetWidth;
     c.className = 'go';
+  }
+  // A photograph of the colony, w by h pixels, with a camera of its own that frames the family.
+  // Drawing, copying and putting the old size back happen in one go, so nobody sees it and the copy is never empty.
+  function shot(w, h) {
+    if (!renderer || !S || gone()) return null;
+    const me = [...sprites.values()].filter((s) => !s.die).map((s) => s.obj.position); // plants and giant cells too
+    if (!me.length) return null;
+    const cam = new THREE.PerspectiveCamera(32, w / h, 0.1, 300),
+      mid = me.reduce((a, p) => a.add(p), V3(0, 0, 0)).multiplyScalar(1 / me.length),
+      dir = camera.position.clone().sub(CAM.target).normalize(),
+      look = (d) => {
+        cam.position.copy(mid).addScaledVector(dir, d);
+        cam.lookAt(mid);
+        cam.updateMatrixWorld();
+        cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      },
+      up = Math.tan((cam.fov * Math.PI) / 360),
+      q = V3(0, 0, 0);
+    look(10);
+    // how far back every single cell needs the camera. The farthest tenth may leave the frame
+    const need = me
+        .map((p) => {
+          q.copy(p).applyMatrix4(cam.matrixWorldInverse);
+          return Math.max(Math.abs(q.x) / cam.aspect, Math.abs(q.y)) / up + q.z + 10;
+        })
+        .sort((a, b) => a - b),
+      far = need[Math.floor((need.length - 1) * 0.9)] + (cellRadius() * 1.5) / up,
+      hide = [fxGroup, star && star.tag].filter((o) => o && o.visible),
+      sky1 = sky.material.uniforms.aspect,
+      old = sky1.value,
+      c = document.createElement('canvas');
+    look(Math.max(8, far));
+    c.width = w;
+    c.height = h;
+    hide.forEach((o) => (o.visible = false));
+    sky1.value = w / h;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    renderer.render(scene, cam);
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    hide.forEach((o) => (o.visible = true));
+    sky1.value = old;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.render(scene, camera);
+    return c;
   }
   function pull(k) {
     CAM.tZoom = k;
@@ -2237,7 +2285,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
   }
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!S || !renderer || resting) return;
+    if (!S || !renderer || resting || gone()) return;
     const dt = Math.min(100, now - last);
     last = now;
     acc += dt;
@@ -2404,6 +2452,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     react,
     party,
     pull,
+    shot,
     resize,
     cover,
     stage,

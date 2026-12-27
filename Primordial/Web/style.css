@@ -3425,6 +3425,102 @@ kbd {
   }
 }
 
+/* ---- the postcard: a dark wall, and the page hangs on it ---- */
+.card.postbox {
+  max-height: 100%;
+  background: #0b1a24;
+  color: #eaf4f6;
+}
+.post {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(58vh, 660px);
+  margin: 0 auto;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+.post[data-kind='feed'] {
+  height: auto;
+  max-height: min(58vh, 660px);
+}
+@media (max-height: 620px) {
+  .post,
+  .post[data-kind='feed'] {
+    max-height: 45vh;
+  }
+}
+/* sideways phones: the page on the left of the card, the buttons beside it */
+@media (max-height: 520px) and (orientation: landscape) {
+  .card.postbox {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: 1fr auto auto auto auto 1fr;
+    column-gap: 18px;
+    max-width: 60vw;
+  }
+  .postbox .post,
+  .postbox .post[data-kind='feed'] {
+    grid-row: 1 / 7;
+    align-self: center;
+    max-width: 30vw;
+    height: calc(100vh - 76px);
+    max-height: none;
+  }
+  .postbox .post[data-kind='feed'] {
+    height: auto;
+    max-width: 23vw;
+  }
+  .postbox > :not(.post):not(.sr) {
+    grid-column: 2;
+  }
+  .postbox .seg {
+    grid-row: 2;
+    width: 100%;
+    margin-top: 0;
+  }
+  .postbox .sending {
+    grid-row: 3;
+    margin-top: 8px;
+  }
+  .postbox .lore {
+    grid-row: 4;
+  }
+  .postbox .way {
+    grid-row: 5;
+    position: static;
+    margin: 0;
+    padding: 10px 0 0;
+    background: none;
+  }
+}
+@media (orientation: portrait) {
+  .overlay:has(.postbox) {
+    background: #07131b;
+  }
+}
+@media (orientation: landscape) {
+  .post,
+  .post[data-kind='feed'] {
+    max-height: 54vh;
+  }
+}
+.postbox .seg {
+  max-width: 300px;
+  margin: 14px auto 0;
+}
+.postbox .seg button,
+.postbox .sending button {
+  color: var(--navy);
+}
+.postbox .sub,
+.postbox .sign,
+.postbox .sign small {
+  color: #cfe0e6;
+}
+.postbox .way {
+  background: linear-gradient(0deg, #0b1a24 70%, transparent);
+}
+
 /* ---- short beats, and the rest behind a tap ---- */
 .beat {
   font: 700 1.16rem/1.3 var(--game);
@@ -3480,8 +3576,11 @@ kbd {
   .card.wide:not(.labcard) {
     max-width: min(560px, 56vw);
   }
+}
+/* the shade runs on behind the card, only the words stay left of it. Sideways phones have a narrow header anyway */
+@media (orientation: landscape) and (min-height: 521px) {
   .sheet:not(.in-lab) #top {
-    right: 0; /* the shade runs on behind the card, only the words stay left of it */
+    right: 0;
     padding-right: calc(10px + var(--rail, 0px));
   }
 }

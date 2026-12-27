@@ -236,6 +236,7 @@
       (o.wide ? ' wide' : '') +
       (o.lab ? ' labcard' : '') +
       (o.tall ? ' tall' : '') +
+      (o.post ? ' postbox' : '') +
       (open ? ' stay' : '');
     $('ov').classList.toggle('labview', !!o.lab);
     $('ov').dataset.stay = o.lab ? '1' : '';
@@ -1708,7 +1709,133 @@
     ENG.PERKS[g]
       ? `<div class="found">${geneBadge(g, 38)}<span><b>New in your field guide: ${GENES[g].name}</b><small>From now on: ${ENG.PERKS[g].text.toLowerCase()}</small></span></div>`
       : '';
+  // The last colony that won, and which run it belongs to. Only in memory: a save full of pictures would grow too big
+  let snap = null;
+  // Everything on a postcard. One chapter, or the whole run.
+  function cardData(run) {
+    const at = run ? ribbon()[ribbon().length - 1] : ci, // a lost chapter is not on the card
+      c = CH[at],
+      trait = (mode.traits || []).slice(-1)[0] || '',
+      p = D.publications.find((q) => q.kind === 'win' && q.ch === at && q.trait === trait) || {},
+      [has, all, what] = c.hosts
+        ? [ENG.hostsWon(S), S.hosts.length, c.hostKind === 'plant' ? 'plants' : 'giant cells']
+        : [S.cells.filter((q) => q.g.has(c.need) && !q.bad).length, S.cells.length, 'cells'],
+      who = PAPERS.who[trait] || PAPERS.who.none,
+      n = ribbon().length,
+      genes = Object.keys(GENES);
+    return {
+      title: !run
+        ? p.title || JOURNAL.title(PAPERS, { key: c.key, trait })
+        : mode.type === 'daily'
+          ? `How ${who} survived ${['', 'a crisis', 'two crises', 'three crises'][n]} in one day`
+          : `Four billion years, one family: how ${who} made it to today`,
+      chapter: run
+        ? mode.type === 'daily'
+          ? 'DAILY ' + mode.date
+          : 'ALL 8 CHAPTERS'
+        : `CHAPTER ${at + 1}`,
+      code: run
+        ? 'doi:10.primordial/' + JOURNAL.runId(0, 'run', runSeed, mode.score).replace('ch1', 'run')
+        : JOURNAL.doi(p.id ? p : { id: JOURNAL.runId(at, runSeed) }),
+      note:
+        S.over === 'win' && S.ch === at
+          ? `Fig. 1. The last generation: ${has} of ${all} ${what} carry the gene.`
+          : 'Fig. 1. The last generation that made it.',
+      stats: [
+        [POSTCARD.span(POSTCARD.years(CH, ribbon())), 'Years survived'],
+        [META.LADDER[D.place].name, 'Lineage rank'],
+        [impact().toFixed(1), 'Impact factor'],
+        [
+          `${genes.filter((g) => D.genes.includes(g)).length} of ${genes.length}`,
+          'Mutations unlocked',
+        ],
+      ],
+      by: JOURNAL.name(D.author) || JOURNAL.NOBODY,
+      address: inApp ? '' : HOME,
+      color: GCOL[c.need],
+      art: snap && snap.of === mode && snap.ch === at ? snap.art : null,
+      brag: 'I did not pick a single mutation. Luck made them, nature chose.',
+    };
+  }
+  const HOME = 'kroy3.github.io/primordial-app';
+  // The last screen of a chapter or a run: a page to send to somebody.
+  function postcard(d, done) {
+    let kind = 'story',
+      file = null; // ready before anybody taps, because phones only open the share sheet right after a tap
+    show(
+      `<h2 class="sr">Your postcard</h2><canvas class="post" role="img"></canvas><div class="seg" role="group" aria-label="Shape of the picture"><button data-k="story" aria-pressed="true" class="sel">Story</button><button data-k="feed" aria-pressed="false">Post</button></div>${
+        inApp
+          ? '<p class="sub">Take a screenshot to keep it.</p>'
+          : `<div class="sending"><button data-share hidden>${iconSVG('send', 19)} Share</button><button data-save>${iconSVG('save', 19)} Download PNG</button><button data-cap>${iconSVG('copy', 19)} Copy caption</button></div>`
+      }<details class="lore"><summary>Change the name on it</summary><div><label class="sign">Your nickname<input id="who" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${JOURNAL.NOBODY}"><small>Everyone who gets the picture can read it, so better not your full name.</small></label></div></details><button class="ok" id="go">Carry on</button>`,
+      { post: true },
+    );
+    const root = $('pop'),
+      cv = root.querySelector('.post'),
+      who = $('who'),
+      fail = () =>
+        toast(iconSVG('close', 24, '#ff8a8a'), 'Could not make the picture', 'Try a screenshot.');
+    const draw = () => {
+      const { w, h } = POSTCARD.SIZES[kind];
+      cv.width = w;
+      cv.height = h;
+      cv.dataset.kind = kind;
+      POSTCARD.draw(cv.getContext('2d'), kind, d);
+      cv.setAttribute('aria-label', POSTCARD.say(d));
+      const name = `primordial-${d.code.split('/')[1].replace('.', '-')}-${kind}.png`;
+      file = new Promise((ok, no) =>
+        cv.toBlob(
+          (b) => (b ? ok(new File([b], name, { type: 'image/png' })) : no(new Error('no picture'))),
+          'image/png',
+        ),
+      );
+      file.then(
+        (f) => (file.now = f),
+        () => {},
+      );
+    };
+    draw();
+    root.querySelectorAll('[data-k]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          SND.sfx('tap');
+          kind = b.dataset.k;
+          root.querySelectorAll('[data-k]').forEach((q) => {
+            q.classList.toggle('sel', q === b);
+            q.setAttribute('aria-pressed', q === b);
+          });
+          draw();
+        }),
+    );
+    who.value = JOURNAL.name(D.author) === JOURNAL.NOBODY ? '' : JOURNAL.name(D.author);
+    who.oninput = () => {
+      D.author = JOURNAL.name(who.value) || JOURNAL.NOBODY;
+      d.by = D.author;
+      save();
+      draw();
+    };
+    on('go', done);
+    if (inApp) return;
+    root.querySelector('[data-save]').onclick = () => {
+      SND.sfx('tap');
+      file.then(download, fail);
+    };
+    root.querySelector('[data-cap]').onclick = () => {
+      SND.sfx('tap');
+      copy(POSTCARD.caption(d, '\nhttps://' + HOME + '/'));
+    };
+    const send = root.querySelector('[data-share]');
+    if (!canSend()) return;
+    send.hidden = false;
+    send.onclick = () => {
+      SND.sfx('tap');
+      const go = (f) =>
+        navigator.share({ files: [f], text: POSTCARD.caption(d, '\nhttps://' + HOME + '/') });
+      (file.now ? go(file.now) : file.then(go)).catch((e) => e.name === 'AbortError' || fail());
+    };
+  }
   function eraWin() {
+    snap = { of: mode, ch: ci, art: W.shot(920, 760) };
     const c = CH[ci],
       r = record(),
       st = STORY[c.key];
@@ -1741,12 +1868,15 @@
           ? mode.ribbon.length === 3
           : true;
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${counted(r.score)} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button><button class="quiet" id="rp">How your gene spread</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${counted(r.score)} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button>${paper ? '' : '<button class="quiet" id="pc">Make a postcard</button>'}<button class="quiet" id="rp">How your gene spread</button>`,
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
     const next = () => {
-      if (paper) return review(paper, onward);
+      if (paper)
+        return review(paper, () =>
+          last && mode.type !== 'practice' ? onward() : postcard(cardData(), onward),
+        );
       onward();
     };
     const onward = () => {
@@ -1758,10 +1888,13 @@
       }
     };
     on('nx', next);
+    const mail = () => postcard(cardData(), eraWinAgain);
+    if (!paper) on('pc', mail);
     const html = $('pop').innerHTML;
     function eraWinAgain() {
       show(html);
       on('rp', () => report(eraWinAgain));
+      if (!paper) on('pc', mail);
       on('nx', next);
     }
   }
@@ -1915,7 +2048,8 @@
       nx = needs(p);
     show(`<div class="sub">8 puzzles, 4 billion years</div><h2>Your research is complete</h2>${ending()}<div class="promo">${D.rank ? emblem(D.rank - 1, 64) : ''}<span><small>Impact factor ${impact().toFixed(1)}</small><b>${META.LADDER[D.place].name}</b></span></div><div class="dna">${CH.map((c) => geneBadge(c.need, 38)).join('')}</div>${starRow(Math.round(total / CH.length), 34, true)}<p><b>${counted(mode.score)} points</b> and ${total} of ${CH.length * 3} stars on ${DIFF[mode.diff].name}. ${p.supported} of ${CH.length} hypotheses supported.</p>
   <p>You never picked a single gene. Each one came from a <b>random mistake</b> or from <b>sharing</b>, and nature decided which cells lived.</p><div class="fact"><h3>That is evolution</h3>Phages, first cells, plants and hospital germs all follow the same rule. You learned it from the smallest of them, and used it to help a patient.</div>${nextUp()}${nx ? `<p class="sub">Next badge: ${nx}</p>` : ''}
-  ${mode.traits.length ? `<p class="sub">Your branch: ${mode.traits.map((t) => TRAITS[t].name).join(', ')}</p>` : ''}<button class="ok" id="hm">Back to the start</button><button class="quiet" id="pf">Open my credentials</button><button class="quiet" id="sh">Copy my result</button>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`);
+  ${mode.traits.length ? `<p class="sub">Your branch: ${mode.traits.map((t) => TRAITS[t].name).join(', ')}</p>` : ''}<button class="ok" id="pc">See your postcard</button><button class="quiet" id="hm">Back to the start</button><button class="quiet" id="pf">Open my credentials</button><button class="quiet" id="sh">Copy my result</button>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`);
+    on('pc', () => postcard(cardData(true), title));
     on('jn', () => {
       title();
       joinIn();
@@ -2012,7 +2146,7 @@
       )
       .join(' | ');
     show(
-      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${counted(mode.score)} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p><div class="tally"><span><b>${D.labStreak}</b>${D.labStreak === 1 ? 'day' : 'days'} in a row</span><span><b>+${counted(earned.gain)}</b>${earned.gain === 1 ? 'fragment' : 'fragments'}</span></div>${earned.opened.length ? `<div class="goalbox">${iconSVG('book', 24, '#8a5d00')}<span>Your fragments opened a special issue: <b>${PAPERS.issues[earned.opened[0]].title}</b> <button class="ba" id="is">Read it</button></span></div>` : nextUp()}${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button><button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
+      `<div class="hero" style="background:${won ? '#1b8a72' : '#7a8791'}">${iconSVG(won ? 'trophy' : 'dead', 46, '#fff')}</div><h2>${won ? 'All three chapters survived!' : `You made it through ${plural(mode.ribbon.length, 'chapter')}`}</h2><p style="font-size:1.5rem;margin:.3rem"><b>${counted(mode.score)} points</b></p><p class="sub">${best && old ? 'A new best for today. ' : ''}A new challenge arrives at midnight.</p><div class="tally"><span><b>${D.labStreak}</b>${D.labStreak === 1 ? 'day' : 'days'} in a row</span><span><b>+${counted(earned.gain)}</b>${earned.gain === 1 ? 'fragment' : 'fragments'}</span></div>${earned.opened.length ? `<div class="goalbox">${iconSVG('book', 24, '#8a5d00')}<span>Your fragments opened a special issue: <b>${PAPERS.issues[earned.opened[0]].title}</b> <button class="ba" id="is">Read it</button></span></div>` : nextUp()}${won ? '' : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(STORY[CH[ci].key].tip)}</span></div>`}<button class="ok" id="sh">Copy result</button>${mode.ribbon.length ? '<button class="quiet" id="pc">Make a postcard</button>' : ''}<button class="quiet" id="ag">Play again</button><button class="quiet" id="hm">Back to the start</button>`,
     );
     const share = () =>
         copy(`Primordial daily ${mode.date}\n${marks}\n${mode.score} points` + link('?daily')),
@@ -2023,6 +2157,13 @@
     const back = $('pop').innerHTML;
     const wire = () => {
       on('sh', share);
+      if (mode.ribbon.length)
+        on('pc', () =>
+          postcard(cardData(true), () => {
+            show(back);
+            wire();
+          }),
+        );
       on('ag', again);
       on('hm', title);
       on('is', () =>
@@ -2567,6 +2708,18 @@
       im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     });
   }
+  function download(f) {
+    const a = document.createElement('a'),
+      u = URL.createObjectURL(f);
+    a.href = u;
+    a.download = f.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast(iconSVG('check', 24, '#59d99a'), 'Picture saved', 'Look in your downloads.');
+  }
+  const canSend = () =>
+    !!navigator.canShare &&
+    navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] });
   function wireShare(root, p, sign) {
     const keep = root.querySelector('[data-save]'),
       send = root.querySelector('[data-share]');
@@ -2582,18 +2735,9 @@
       toast(iconSVG('close', 24, '#ff8a8a'), 'Could not make the picture', 'Try a screenshot.');
     keep.onclick = () => {
       SND.sfx('tap');
-      file().then((f) => {
-        const a = document.createElement('a'),
-          u = URL.createObjectURL(f);
-        a.href = u;
-        a.download = f.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(u), 4000);
-        toast(iconSVG('check', 24, '#59d99a'), 'Cover saved', 'Look in your downloads.');
-      }, fail);
+      file().then(download, fail);
     };
-    const probe = new File([''], 'a.png', { type: 'image/png' });
-    if (!(navigator.canShare && navigator.canShare({ files: [probe] }))) return;
+    if (!canSend()) return;
     send.hidden = false;
     send.onclick = () => {
       SND.sfx('tap');
