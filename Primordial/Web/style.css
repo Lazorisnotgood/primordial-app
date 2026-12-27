@@ -3206,6 +3206,23 @@ kbd {
 .draft.n4 {
   grid-template-columns: repeat(4, 1fr);
 }
+/* four next to each other only fit where the words do */
+@media (max-width: 460px) {
+  .draft.n4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .draft.n4 button {
+    grid-template-columns: 40px 1fr;
+    align-items: center;
+    justify-items: start;
+    padding: 8px 10px;
+    text-align: left;
+  }
+  .draft.n4 i {
+    width: 40px;
+    height: 40px;
+  }
+}
 .draft button {
   display: grid;
   justify-items: center;

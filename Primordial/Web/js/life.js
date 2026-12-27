@@ -232,8 +232,8 @@ void main(){ vec3 N=normalize(vN),V=normalize(vV); float nv=max(dot(N,V),0.),f=1
  if(spark>0.){ float s=length(vQ.xy-vec2(.24,-.1)); c+=vec3(1.,.74,.36)*spark*(exp(-s*s*60.)*(1.7+.3*sin(t*2.1))+exp(-s*s*9.)*.42); }
  #ifdef LOOK
  c+=core*(dna*.75+.2*nv*nv*nv)*(1.-dull*.7);
- for(int i=0;i<5;i++){ float a=float(i)*1.256+ph*3.; vec2 m=vQ.xy-vec2(cos(a)*(.5+rod*.6),sin(a)*.47); float e=length(m); c=mix(c,vec3(1.,.7,.2)+.5*smoothstep(.07,.0,length(m-vec2(-.03,.03))),smoothstep(.13,.1,e)*.92*grains*(1.-dull*.5)); }
- for(int i=0;i<6;i++){ vec2 m=rot(vQ.xy,ph)-vec2(-.42+float(i)*.165,-.24); c=mix(c,mod(float(i),2.)<.5?vec3(1.,.6,1.):vec3(.52,.3,1.),smoothstep(1.,.8,max(abs(m.x)*15.,abs(m.y)*8.))*spacer*.9); }
+ if(grains>0.) for(int i=0;i<5;i++){ float a=float(i)*1.256+ph*3.; vec2 m=vQ.xy-vec2(cos(a)*(.5+rod*.6),sin(a)*.47); float e=length(m); c=mix(c,vec3(1.,.7,.2)+.5*smoothstep(.07,.0,length(m-vec2(-.03,.03))),smoothstep(.13,.1,e)*.92*grains*(1.-dull*.5)); }
+ if(spacer>0.) for(int i=0;i<6;i++){ vec2 m=rot(vQ.xy,ph)-vec2(-.42+float(i)*.165,-.24); c=mix(c,mod(float(i),2.)<.5?vec3(1.,.6,1.):vec3(.52,.3,1.),smoothstep(1.,.8,max(abs(m.x)*15.,abs(m.y)*8.))*spacer*.9); }
  #endif
  #ifdef BAND
  c=mix(c,vec3(1.,.68,.3),smoothstep(.11,.07,abs(vQ.x-.12+.12*vQ.y*vQ.y))*smoothstep(.62,.56,abs(vQ.y))*.85);
