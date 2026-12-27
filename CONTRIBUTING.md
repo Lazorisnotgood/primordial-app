@@ -5,7 +5,7 @@ Thanks for helping. Small changes are welcome without asking first. For a new ch
 ## Your first change
 
 1. Install [Node 22](https://nodejs.org), fork the repository and create a branch.
-2. Run `npm start` and open <http://localhost:8000>.
+2. Run `npm start` and open <http://localhost:8000>. If port 8000 is taken, set `PORT` to another one, for example `PORT=8080 npm start` (Windows PowerShell: `$env:PORT=8080; npm start`; cmd: `set PORT=8080 && npm start`).
 3. Edit a file and reload the page. There is no build step. If an old version keeps appearing, turn on "Disable cache" and "Bypass for network" (Application > Service workers) in the browser's developer tools.
 4. Run `npm test`. It needs no packages. Then run `npm run format`.
 5. Open a pull request. The same tests run there.
