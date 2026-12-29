@@ -116,7 +116,7 @@ Free, all countries. Turn on "Make this app available on Mac (Apple silicon)" on
 
 > Primordial is a short educational 3D game about evolution for ages 9 and up. No login, no network access, no data collection, no purchases.
 >
-> How to play: tap Play. A short story explains how genes evolve (nine taps, or Skip). In the first game, tap the button that pulses; the panel above it explains what happened. After Chapter 1, each chapter has a rumor, a lab experiment and a simulation of 8 or 9 turns with four moves: Grow, Share, Mutate and Shelter. Tip for a quick review: turn on "Open every chapter" in Settings, then open any chapter from the title screen.
+> How to play: tap Play. A short story explains how genes evolve (nine taps, or Skip). In Chapters 1 and 2, tap the button that pulses; the panel above it explains what happened. Each chapter has a rumor, a lab experiment and a simulation of 8 or 9 turns. From Chapter 3 on you have all four moves: Grow, Share, Mutate and Shelter. Tip for a quick review: turn on "Open every chapter" in Settings, then open any chapter from the title screen.
 >
 > The game scene is rendered with WebGL inside a WKWebView. All game files (HTML, the three.js library and fonts) are bundled in the app and it works offline. Native features: haptic feedback on game events, full-screen presentation, and blocking of all outside navigation. The science content is based on Fondi (2011), Bioinformatics of Genome Evolution, Firenze University Press.
 

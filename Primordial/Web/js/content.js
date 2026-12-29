@@ -42,6 +42,7 @@ const STORY = {
     lose: 'Too few cells had a heat shield when the water got too hot.',
     tip: 'Grow first so more cells can reach out, then Share more than once. After that, Grow spreads the gene.',
     death: 'were cooked. They had no [shield]',
+    death1: 'was cooked. It had no [shield]',
     more: 'LUCA was not the first life, and it was not alone. It is just the one whose descendants are still here. A 2024 study estimated it lived about 4.2 billion years ago, earlier than this chapter shows.',
   },
   nitro: {
@@ -53,6 +54,7 @@ const STORY = {
     lose: 'Too few cells could grab nitrogen when the supply ran out.',
     tip: 'Get [half] early, then keep looking for the second step. Once one healthy cell has [nif], Grow, and Share if many cells are broken.',
     death: "couldn't build their bodies without [nif]",
+    death1: "couldn't build its body without [nif]",
     more: 'Only some bacteria and archaea can fix nitrogen. No plant or animal can do it alone. Beans and peas house bacteria in their roots to do it for them.',
   },
   oxygen: {
@@ -64,6 +66,7 @@ const STORY = {
     lose: 'Too few cells had oxygen armor when the air changed for good.',
     tip: 'Neighbors carry [oxy]. Share between waves and Shelter during them.',
     death: 'were burned by oxygen. They had no [oxy]',
+    death1: 'was burned by oxygen. It had no [oxy]',
     more: 'Red bands of rusted iron in very old rocks record this change. We mine them for steel today. How many species died is unknown, because microbes leave few fossils.',
   },
   merger: {
@@ -75,6 +78,7 @@ const STORY = {
     lose: 'Too few giants had a partner when the oxygen rose.',
     tip: 'Get several [pump] cells first. Sharing with only one or two rarely works.',
     death: 'choked on oxygen. They had no [pump] partner inside',
+    death1: 'choked on oxygen. It had no [pump] partner inside',
     more: 'Your lineage splits here. One branch now lives inside bigger cells, and the other stays free as bacteria. Researchers still argue about the date, and about what kind of cell the host was.',
   },
   together: {
@@ -86,6 +90,7 @@ const STORY = {
     lose: 'The hunters ate too many cells before enough could stick together.',
     tip: 'Grow once, then Mutate until one healthy cell has [glue]. Then Grow every turn.',
     death: 'were swallowed. They had no [glue] to hold on with',
+    death1: 'was swallowed. It had no [glue] to hold on with',
     more: 'Bodies made of many cells evolved many separate times: in animals, plants, fungi, seaweeds and even some bacteria.',
   },
   land: {
@@ -97,6 +102,7 @@ const STORY = {
     lose: 'The sun burned too many plants before your gene reached them.',
     tip: 'Grow the colony past 12 cells before you Share. One Mutate for [sig] can pay off.',
     death: 'burned in the sun. They had no [pal]',
+    death1: 'burned in the sun. It had no [pal]',
     more: 'A 2009 study traced the plant PAL gene to an ancient transfer from bacteria or fungi. Plants also still team up with soil fungi, much like the handshake gene in this chapter.',
   },
   today: {
@@ -108,6 +114,7 @@ const STORY = {
     lose: "The antibiotic wiped out the germs. Good for the patient, but you still don't know how resistance wins.",
     tip: 'Get [res] from the neighbors before turn 4, then Grow. Shelter on dose turns if few cells have it.',
     death: 'were killed by the antibiotic. They had no [res]',
+    death1: 'was killed by the antibiotic. It had no [res]',
     more: 'Resistance genes are far older than medicine. Soil microbes have fought each other with natural antibiotics for a very long time.',
   },
 };

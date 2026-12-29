@@ -2550,7 +2550,7 @@ kbd {
   }
 }
 
-/* ---- the first game: one thing at a time ---- */
+/* ---- the guided chapters: one thing at a time ---- */
 .guide {
   display: flex;
   gap: 9px;
@@ -2574,6 +2574,15 @@ kbd {
   display: block;
   margin: 0;
 }
+.guide .nb {
+  white-space: nowrap;
+}
+.why .next {
+  margin-bottom: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #ffcf5a1f;
+}
 .act[hidden] {
   display: none;
 }
@@ -2582,7 +2591,7 @@ kbd {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
 }
-.rookie .strip,
+.firstgame .strip,
 .rookie .energy .botbtn,
 .rookie.calmsea .meters .panel + .panel {
   display: none;
@@ -2732,8 +2741,16 @@ kbd {
   .strand b {
     font-size: 0.8rem;
   }
+  .rookie .strip {
+    display: none;
+  }
+  .rookie .guide {
+    padding: 7px 10px;
+    font-size: 1.02rem;
+  }
+  /* the buttons always stay in view */
   .rookie .why {
-    max-height: none;
+    max-height: calc(100vh - 196px);
   }
 }
 

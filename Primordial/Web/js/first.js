@@ -148,11 +148,109 @@
     if (v.broke && !said.broken) return pick('broken');
     return pick(v.have < v.win ? 'spread' : 'hold');
   }
-  // One new thing at a time: the first two turns have one button, then Mutate joins it.
-  // Share and Shelter wait for Chapter 2, where they matter.
-  const moves = (gen) => (gen < 2 ? ['grow'] : ['grow', 'mutate']);
+  // ---------- the guide in Chapter 2 ----------
+  // Growing alone nearly always loses here, so this is where a player learns why the moves differ.
+  const GUIDE2 = {
+    start:
+      'The water is heating up, and none of your cells can stand it. Tap <b>Grow</b> first: more cells can meet more neighbors.',
+    share:
+      'The orange neighbors already have the heat shield [shield]. Tap your new button, <b>Share</b>: your cells try to take their gene.',
+    again: 'No luck. Each cell has only a small chance to get [shield], so tap <b>Share</b> again.',
+    save: 'Share costs 1 energy, and you have none left. Tap <b>Grow</b>: it gives you 1 back.',
+    one: 'It worked! One cell took [shield] from a neighbor. One accident could undo that, so <b>Share</b> once more.',
+    gene: 'Your cells got [shield] from neighbors, not from a mistake. Now tap <b>Grow</b>: every copy gets the gene, too.',
+    virus:
+      'A virus slipped in while your cells were sharing. That is the risk of Share. <b>Grow</b> makes up for the loss.',
+    select:
+      'Only cells without [shield] die in the heat. The others live on: <strong>natural selection</strong> again. Keep growing.',
+    shelter:
+      'New button: Shelter. For one turn fewer cells die, but nobody copies. You have [shield] already, so <b>Grow</b> is better now.',
+    wait: 'New button: Shelter. For one turn fewer cells die, but it brings no gene. You still need [shield], so try <b>Share</b>.',
+    spread:
+      '[shield] is spreading, because cells that have it survive and copy. Tap <b>Grow</b> again.',
+    goal: 'You have enough cells with [shield] now. <b>Grow</b> to keep it that way until the last turn.',
+    hold: 'Looking good. <b>Grow</b> to stay ahead of the heat.',
+    last: 'Last turn! Now the water boils, and only cells with [shield] survive. <b>Grow</b> once more.',
+    lost: 'The gene died out again. Your neighbors still have it, so <b>Share</b> once more.',
+  };
+  // v: also canShare and virus. Two cells with the gene are much safer than one, so it asks for a second.
+  function guide2(v, said = {}) {
+    const pick = (id, a = 'grow') => ({ id, act: a, text: GUIDE2[id] }),
+      left = v.gens - v.gen;
+    if (!v.gen) return pick('start');
+    if (left === 1) return pick('last');
+    if (v.have < 2) {
+      if (!v.canShare) return pick('save');
+      if (v.have) return pick('one', 'share');
+      if (!said.share) return pick('share', 'share');
+      if (v.gen >= 4 && !said.wait && !said.shelter) return pick('wait', 'share');
+      return pick(said.one || said.gene ? 'lost' : 'again', 'share');
+    }
+    if (!said.gene) return pick('gene');
+    if (v.gen >= 4 && !said.shelter && !said.wait) return pick('shelter');
+    if (v.virus && !said.virus) return pick('virus');
+    if (v.died && !said.select) return pick('select');
+    if (v.have >= v.win) return pick(said.goal ? 'hold' : 'goal');
+    return pick('spread');
+  }
 
-  const api = { OPENING, GUIDE, colony, act, guide, moves };
+  // One new thing at a time. In Chapter 1 the first two turns have one button, then Mutate joins it.
+  // In Chapter 2 Share joins first, and Shelter when the heat becomes dangerous. Mutate rests: it can hardly help here.
+  const moves = (gen, ch = 0) =>
+    ch
+      ? ['grow', ...(gen ? ['share'] : []), ...(gen >= 4 ? ['shelter'] : [])]
+      : gen < 2
+        ? ['grow']
+        : ['grow', 'mutate'];
+  // What changes with the chapter while the guide is there.
+  const LESSONS = [
+    { guide, goal: 'cells that can make food [tool]', fate: 'starve', died: 'starved' },
+    {
+      guide: guide2,
+      goal: 'cells with a heat shield [shield]',
+      fate: 'die',
+      died: 'died in the heat',
+    },
+  ];
+
+  // ---------- after the guide ----------
+  // On the easiest level, until a chapter is won for the first time: where the gene stands and what moves it on.
+  // Phage-Bot goes first. This fills the turns in which it has nothing to say.
+  const NEXT = {
+    luck: 'No cell has {g} yet. Every copy is a chance, and <b>Mutate</b> makes a lucky mistake more likely.',
+    luckSave:
+      'No cell has {g} yet. Every copy is a chance, so <b>Grow</b>. It also earns energy for Mutate.',
+    half: 'So far you only have [half]. A copy of such a cell needs one more lucky mistake to get {g}.',
+    ask: 'No cell has {g} yet, but your neighbors do. <b>Share</b> can bring it in.',
+    askSave:
+      'No cell has {g} yet. Your neighbors do, but Share costs 1 energy. <b>Grow</b> earns it.',
+    spread: 'You have {k} of the {n} cells you need. <b>Grow</b> copies them together with {g}.',
+    keep: 'Enough cells have {g}. Now keep them alive until the last turn.',
+    crew: 'Nobody can help the {who} yet, because no healthy cell has {c}. <b>Mutate</b> finds it faster than Grow.',
+    crewSave:
+      'Nobody can help the {who} yet, because no healthy cell has {c}. <b>Grow</b> is a chance and earns energy.',
+    reach:
+      'You have {k} of the {n} {who} you need. More cells with {c} make <b>Share</b> work better.',
+    reachSave:
+      'You have {k} of the {n} {who} you need. Share costs 1 energy, and <b>Grow</b> earns it.',
+    won: 'Enough {who} have {g}. Every extra one is a step toward more stars.',
+  };
+  // v: have, win, half (cells with only the first step), hosts, crew (cells that can reach a host), neighbors,
+  // canShare, canMutate
+  function next(v) {
+    if (v.hosts) {
+      if (v.have >= v.win) return 'won';
+      if (!v.crew) return v.canMutate ? 'crew' : 'crewSave';
+      return v.canShare ? 'reach' : 'reachSave';
+    }
+    if (v.have >= v.win) return 'keep';
+    if (v.have) return 'spread';
+    if (v.neighbors) return v.canShare ? 'ask' : 'askSave';
+    if (v.half) return 'half';
+    return v.canMutate ? 'luck' : 'luckSave';
+  }
+
+  const api = { OPENING, GUIDE, GUIDE2, LESSONS, NEXT, colony, act, guide, guide2, moves, next };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FIRST = api;
 })(typeof window !== 'undefined' ? window : globalThis);
