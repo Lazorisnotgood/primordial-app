@@ -1,4 +1,4 @@
-// node --test tests/first.test.js: the opening story and the guided first game
+// node --test tests/first.test.js: the opening story and the guided Chapters 1 and 2
 const test = require('node:test'),
   assert = require('node:assert'),
   vm = require('node:vm'),
@@ -91,6 +91,124 @@ test('the guide: short remarks, one idea each, and advice even when things go wr
   assert.equal(FIRST.guide({ ...v, canMutate: false }).act, 'grow');
   assert.equal(FIRST.guide({ ...v, gen: 0, have: 0 }).id, 'start');
   assert.deepEqual(FIRST.moves(0), ['grow']);
+});
+
+// One guided Chapter 2, the way the page plays it.
+function secondGame(seed, diff, pick, seen = {}) {
+  const S = E.startChapter(1, E.makeRng(seed), { diff, noEvents: true }),
+    c = E.CH[1],
+    told = {},
+    r = E.makeRng(seed ^ 0x55aa);
+  let rep = {};
+  while (!S.over) {
+    const tip = FIRST.LESSONS[1].guide(
+      {
+        gen: S.gen,
+        gens: c.gens,
+        have: E.carriers(S),
+        win: c.win,
+        canShare: E.canAct(S, 'share'),
+        died: rep.died,
+        virus: rep.virus,
+      },
+      told,
+    );
+    told[tip.id] = seen[tip.id] = 1;
+    assert.ok(
+      FIRST.moves(S.gen, 1).includes(tip.act),
+      `${tip.id}: ${tip.act} is not on screen yet`,
+    );
+    assert.ok(E.canAct(S, tip.act), `${tip.id}: not enough energy for ${tip.act}`);
+    // the remark and the glowing button always agree
+    const named = [...tip.text.matchAll(/<b>(\w+)<\/b>/g)].map((m) => m[1].toLowerCase());
+    if (named.length) assert.ok(named.includes(tip.act), `${tip.id} says ${named}, not ${tip.act}`);
+    if (/took|got|have|spreading/.test(tip.text) && ['one', 'gene', 'spread'].includes(tip.id))
+      assert.ok(E.carriers(S) > 0, `${tip.id} without a cell that has the gene`);
+    rep = E.stepGen(S, pick(tip, S, r));
+  }
+  return S.over === 'win';
+}
+test('the guided Chapter 2: following the guide nearly always wins, and only growing nearly always loses', () => {
+  const seen = {},
+    rate = (diff, pick, n = 1500) => {
+      let w = 0;
+      for (let s = 0; s < n; s++) w += secondGame(s * 7919 + 13, diff, pick, seen);
+      return w / n;
+    },
+    any = (tip, S, r) => {
+      const l = FIRST.moves(S.gen, 1).filter((a) => E.canAct(S, a));
+      return l[Math.floor(r() * l.length)];
+    },
+    guided = rate('easy', (tip) => tip.act),
+    harder = rate('normal', (tip) => tip.act),
+    grow = rate('easy', () => 'grow');
+  rate('easy', any);
+  assert.ok(guided >= 0.95, `guided ${guided}`);
+  assert.ok(harder >= 0.88, `guided on Survivor ${harder}`);
+  assert.ok(grow < 0.2, `only Grow ${grow}`);
+  assert.deepEqual(
+    Object.keys(FIRST.GUIDE2).filter((k) => !seen[k]),
+    [],
+    'remarks nobody ever reads',
+  );
+});
+test('the guided Chapter 2: one new button at a time, short remarks', () => {
+  const shown = Array.from({ length: E.CH[1].gens }, (_, g) => FIRST.moves(g, 1));
+  assert.deepEqual(shown[0], ['grow']);
+  shown.forEach((l, g) => {
+    if (g) assert.ok(l.length - shown[g - 1].length <= 1, `turn ${g} has more than one new button`);
+    if (g)
+      assert.ok(
+        shown[g - 1].every((a) => l.includes(a)),
+        `turn ${g} takes a button away`,
+      );
+  });
+  assert.deepEqual(shown.at(-1), ['grow', 'share', 'shelter']);
+  for (const [k, t] of Object.entries(FIRST.GUIDE2)) assert.ok(words(t) <= 25, `${k}: ${words(t)}`);
+});
+test('after the guide: the next step is short, true and possible, in every chapter', () => {
+  const seen = {},
+    holds = (S, g) => S.cells.filter((x) => !x.bad && x.g.has(g)).length;
+  for (let ch = 2; ch < E.CH.length; ch++) {
+    const c = E.CH[ch];
+    for (let s = 0; s < 150; s++) {
+      const S = E.startChapter(ch, E.makeRng(s * 101 + ch), { diff: 'easy', noEvents: true }),
+        r = E.makeRng(s);
+      while (!S.over) {
+        const have = c.hosts ? E.hostsWon(S) : E.carriers(S),
+          id = FIRST.next({
+            have,
+            win: c.win,
+            half: c.key === 'nitro' && holds(S, 'half'),
+            hosts: !!c.hosts,
+            crew: c.carrier && holds(S, c.carrier),
+            neighbors: !!c.shareGene,
+            canShare: E.canAct(S, 'share'),
+            canMutate: E.canAct(S, 'mutate'),
+          }),
+          t = FIRST.NEXT[id];
+        seen[id] = 1;
+        for (const [, a] of t.matchAll(/<b>(\w+)<\/b>/g))
+          assert.ok(E.canAct(S, a.toLowerCase()), `${c.key}, ${id}: ${a} is not possible`);
+        if (/^No cell/.test(t)) assert.equal(have, 0, `${c.key} ${id}`);
+        const l = ['grow', 'share', 'mutate', 'shelter'].filter((a) => E.canAct(S, a));
+        E.stepGen(S, l[Math.floor(r() * l.length)]);
+      }
+    }
+  }
+  for (const [k, t] of Object.entries(FIRST.NEXT)) assert.ok(words(t) <= 25, `${k}: ${words(t)}`);
+  assert.deepEqual(
+    Object.keys(FIRST.NEXT).filter((k) => !seen[k]),
+    [],
+    'lines nobody ever reads',
+  );
+});
+test('one dead cell is one cell: "1 cell were cooked" never comes back', () => {
+  const STORY = vm.runInNewContext(read('js/content.js') + ';STORY', {});
+  for (const c of E.CH) {
+    const s = STORY[c.key];
+    assert.doesNotMatch(s.death1 || s.death, /^were|\bThey\b|\btheir\b/, c.key);
+  }
 });
 
 test('the opening story: at most ten taps, one new word at a time, and the colony does what the text says', () => {

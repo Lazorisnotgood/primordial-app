@@ -26,7 +26,7 @@ All paths are inside `Primordial/Web/`.
 
 **Change the odds or rules.** Edit `js/engine.js`, then run `npm run balance -- soup` before and after. The chapter names are `soup`, `swap`, `nitro`, `oxygen`, `merger`, `together`, `land` and `today`. Put both results in your pull request. Constantly pressing one button shouldn't beat a sensible plan.
 
-**Change the first minutes.** The opening story and the guide in the first game are in `js/first.js`. Assume that the player has never heard of genes: one new idea per tap, at most 25 words. The tests play the first game hundreds of times. Following the guide has to win at least 95% of them.
+**Change the first minutes.** The opening story, the guide in Chapters 1 and 2 and the hints after that are in `js/first.js`. Assume that the player has never heard of genes: one new idea per tap, at most 25 words. The tests play the guided chapters hundreds of times. Following the guide has to win at least 95% of them on the easiest level.
 
 **Change the story.** The gossip, rumors and cliffhangers are in `js/chapters.js`. Lines have at most 25 words, lines during the game at most 9. A cell may be wrong, but the `truth` line has to be right.
 

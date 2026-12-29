@@ -85,7 +85,7 @@
     kin = new Map(), // every cell of this run: its parent, when it was born, when it got the gene
     runSeed = 0,
     closer = null,
-    rookie = false, // the very first game: guided, one or two buttons
+    rookie = false, // Chapters 1 and 2 until they are won once: guided, one new button at a time
     tip = null, // what the guide says this turn, and which button it means
     told = {}, // which of its remarks the player has read
     timers = 0;
@@ -745,14 +745,14 @@
     $('chEra').textContent = c.era;
     $('turn').textContent = `${S.gen} of ${c.gens}`;
     $('goal').innerHTML =
-      `<span>${T(rookie ? `Get ${c.win} cells that can make food [${c.need}]` : STORY[c.key].goal)}</span><span class="count ${k >= c.win ? 'met' : ''}" title="You need ${c.win} at the end. Broken cells don't count.">${k} of ${c.win}</span>`;
+      `<span>${T(rookie ? `Get ${c.win} ${FIRST.LESSONS[S.ch].goal}` : STORY[c.key].goal)}</span><span class="count ${k >= c.win ? 'met' : ''}" title="You need ${c.win} at the end. Broken cells don't count.">${k} of ${c.win}</span>`;
     const left = c.meter.invert ? 1 - lvl : lvl,
       r = o.strike,
       rc = r > 0.6 ? '#ff6b5e' : r > 0.25 ? '#ffb648' : '#59d99a',
       marks = c.doses || c.pulses;
     $('meters').innerHTML =
       `<div class="panel"><div class="lab"><span>${c.meter.label}</span><b>${marks ? `${marks.filter((d) => d <= S.gen).length} of ${marks.length}` : pct(left)}</b></div><div class="bar"><i style="width:${left * 100}%;background:${c.meter.col}"></i></div></div>
-   <div class="panel" title="Chance that each ${c.hosts ? (c.hostKind === 'plant' ? 'plant' : 'giant cell') : 'cell'} without the gene dies next turn"><div class="lab"><span>${rookie ? 'No ' + geneBadge(c.need, 17) : `Next turn${c.hosts ? '' : ', no ' + geneBadge(c.need, 17)}`}</span><b style="color:${rc}">${done ? '–' : r <= 0 ? 'safe' : pct(r) + (rookie ? ' starve' : ' risk')}</b></div><div class="bar"><i style="width:${done ? 0 : r * 100}%;background:${rc}"></i></div></div>`;
+   <div class="panel" title="Chance that each ${c.hosts ? (c.hostKind === 'plant' ? 'plant' : 'giant cell') : 'cell'} without the gene dies next turn"><div class="lab"><span>${rookie ? 'No ' + geneBadge(c.need, 17) : `Next turn${c.hosts ? '' : ', no ' + geneBadge(c.need, 17)}`}</span><b style="color:${rc}">${done ? '–' : r <= 0 ? 'safe' : pct(r) + ' ' + (rookie ? FIRST.LESSONS[S.ch].fate : 'risk')}</b></div><div class="bar"><i style="width:${done ? 0 : r * 100}%;background:${rc}"></i></div></div>`;
     $('vig').classList.toggle('risk', !done && r > 0.6);
     const bad = S.cells.filter((x) => x.bad).length;
     $('strip').innerHTML =
@@ -777,10 +777,13 @@
     if (rookie) {
       sub.grow = 'every cell copies itself';
       sub.mutate = 'more mistakes, more luck';
+      sub.share = `${pct(o.share)} chance per cell`;
+      sub.shelter = 'fewer cells die';
     }
     document.body.classList.toggle('rookie', rookie);
+    document.body.classList.toggle('firstgame', rookie && !S.ch);
     document.body.classList.toggle('calmsea', r <= 0);
-    document.body.classList.toggle('onemove', rookie && !has('mutate'));
+    document.body.classList.toggle('onemove', !has('mutate') && !has('share'));
     document.querySelectorAll('[data-a]').forEach((b) => {
       const a = b.dataset.a;
       b.querySelector('small').textContent = sub[a];
@@ -795,28 +798,33 @@
     });
     SND.setTension(done ? 0 : Math.max(lvl * 0.75, r) * 0.95 + 0.05);
   }
-  const has = (a) => !rookie || FIRST.moves(S.gen).includes(a);
-  // The first game ends when Chapter 1 is won once. Whoever picks Extinction doesn't want a guide.
+  const has = (a) => !rookie || FIRST.moves(S.gen, S.ch).includes(a);
+  // The guide stays until Chapters 1 and 2 are each won once. Whoever picks Extinction doesn't want one.
   const beginner = (i) =>
-    i === 0 && mode.type !== 'daily' && !D.best[CH[0].key] && (mode.diff || D.set.diff) !== 'hard';
+    i < FIRST.LESSONS.length &&
+    mode.type !== 'daily' &&
+    !D.best[CH[i].key] &&
+    (mode.diff || D.set.diff) !== 'hard';
   function guideMe(rep = {}) {
     const c = CH[S.ch];
-    tip = FIRST.guide(
+    tip = FIRST.LESSONS[S.ch].guide(
       {
         gen: S.gen,
         gens: c.gens,
         have: haveCount(),
         win: c.win,
         canMutate: ENG.canAct(S, 'mutate'),
+        canShare: ENG.canAct(S, 'share'),
         died: rep.died,
         broke: rep.broke,
+        virus: rep.virus,
       },
       told,
     );
     told[tip.id] = 1;
   }
   const guideText = () =>
-    `<div class="guide">${iconSVG('bulb', 20, '#ffcf5a')}<p>${T(tip.text)}</p></div>`;
+    `<div class="guide">${iconSVG('bulb', 20, '#ffcf5a')}<p>${T(tip.text.replace(/<b>\w+<\/b>[.,:]/g, '<span class="nb">$&</span>'))}</p></div>`;
   function spark() {
     const h = S.hist,
       H = Math.max(10, ...h.map((p) => p.n)),
@@ -875,7 +883,7 @@
         P(
           'dead',
           '#ff7b7b',
-          `${lab}<b>${plural(dead, c.hosts ? who : 'cell')}</b> ${STORY[c.key].death}.`,
+          `${lab}<b>${plural(dead, c.hosts ? who : 'cell')}</b> ${(dead === 1 && STORY[c.key].death1) || STORY[c.key].death}.`,
         ),
       );
     else if (rep.kp > 0) L.push(P('calm', '#7fd8ff', lab + 'Everyone made it through this turn.'));
@@ -884,14 +892,60 @@
     return L.join('');
   }
 
-  // The first game: what was copied and who starved. Nothing else.
+  // With the guide: what the move did and who died. Nothing else.
+  const ACT_COL = { grow: '#59d99a', mutate: '#b79bff', share: '#ff8ec0', shelter: '#7fd0ff' };
   function shortWhy(rep) {
+    const g = `[${CH[S.ch].need}]`;
     let s = `${plural(rep.born, 'new copy', 'new copies')}`;
     if (rep.broke) s += `, ${rep.broke} broken`;
-    if (rep.gained.length) s += `, <b>${rep.gained.length} with a new gene [${CH[S.ch].need}]</b>`;
+    if (rep.gained.length) s += `, <b>${rep.gained.length} with a new gene ${g}</b>`;
+    if (rep.act === 'share')
+      s = rep.got.length
+        ? `<b>${plural(rep.got.length, 'cell')} got ${g}</b> from a neighbor`
+        : `Your cells reached out, but none got ${g}`;
+    if (rep.act === 'shelter') s = 'Your cells huddled up. Nobody copied';
+    if (rep.fixed) s += `. ${plural(rep.fixed, 'broken cell')} mended`;
     return (
-      P(rep.act, rep.act === 'grow' ? '#59d99a' : '#b79bff', s + '.') +
-      (rep.died ? P('dead', '#ff7b7b', `<b>${plural(rep.died, 'cell')}</b> starved.`) : '')
+      P(rep.act, ACT_COL[rep.act], s + '.') +
+      (rep.virus
+        ? P('virus', '#d08bff', `A virus killed <b>${plural(rep.virus, 'cell')}</b>.`)
+        : '') +
+      (rep.died
+        ? P('dead', '#ff7b7b', `<b>${plural(rep.died, 'cell')}</b> ${FIRST.LESSONS[S.ch].died}.`)
+        : '')
+    );
+  }
+  // Phage-Bot goes first. The next step fills in when it is silent, on top, so small screens never hide it.
+  const withNext = (why, said) => (said ? why + said : nextStep() + why);
+  // On the easiest level, until this chapter is won once: where the gene stands and what moves it on.
+  function nextStep() {
+    const c = CH[S.ch];
+    if (S.diff !== 'easy' || mode.type === 'daily' || D.best[c.key] || S.over || S.eventKey)
+      return '';
+    const holds = (g) => S.cells.filter((x) => !x.bad && x.g.has(g)).length,
+      k = haveCount(),
+      id = FIRST.next({
+        have: k,
+        win: c.win,
+        half: c.key === 'nitro' && holds('half'),
+        hosts: !!c.hosts,
+        crew: c.carrier && holds(c.carrier),
+        neighbors: !!c.shareGene,
+        canShare: ENG.canAct(S, 'share'),
+        canMutate: ENG.canAct(S, 'mutate'),
+      }),
+      word = {
+        g: `[${c.need}]`,
+        c: `[${c.carrier}]`,
+        k,
+        n: c.win,
+        who: c.hostKind === 'plant' ? 'plants' : 'giants',
+      };
+    return P(
+      'bulb',
+      '#ffcf5a',
+      FIRST.NEXT[id].replace(/\{(\w+)\}/g, (_, w) => word[w]),
+      'next',
     );
   }
 
@@ -1140,11 +1194,12 @@
     W.sync(rep);
     showOff(rep, had);
     if (a === 'mutate') D.talk.mutate = 1;
+    if (rookie && has('shelter')) D.talk.moves = D.talk.moves || 2; // the guide showed Share and Shelter
     if (rookie) guideMe(rep);
     renderHUD();
     $('why').innerHTML = rookie
       ? (S.over ? '' : guideText()) + shortWhy(rep)
-      : whyText(rep) + botSay(rep, risk);
+      : withNext(whyText(rep), botSay(rep, risk));
     $('why').scrollTop = 0;
     W.resize();
     dock();
@@ -1317,9 +1372,10 @@
       W.sync(r.rep);
       showOff({ ...r.rep, died: r.rep.deaths.length }, had);
       renderHUD();
-      $('why').innerHTML =
-        P(e.icon, '#ffb27a', `<b>${e[b.dataset.c].label}.</b> ${r.text}`) +
-        botSay(r.rep, ENG.odds(S).strike);
+      $('why').innerHTML = withNext(
+        P(e.icon, '#ffb27a', `<b>${e[b.dataset.c].label}.</b> ${r.text}`),
+        botSay(r.rep, ENG.odds(S).strike),
+      );
       W.resize();
       dock();
       if (r.rep.gained.length) SND.sfx('gene');
@@ -1374,9 +1430,10 @@
   }
   const needRow = (c) =>
     `<div class="need">${[c.win, ...c.stars].map((n, i) => `<span>${'<b style="color:#8a5d00">' + (i + 1) + '</b>'}${iconSVG('star', 15, '#e9a820')} ${n} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</span>`).join('')}</div>`;
-  // The first game has only Grow and Mutate. The other moves are introduced once, right before they matter.
+  // The guide shows most moves while you play. Any it didn't get to are introduced once, on a card.
   function newMoves(i) {
-    if (!i || !D.talk.guided || D.talk.moves) return '';
+    const known = D.talk.moves;
+    if (!i || rookie || !D.talk.guided || known === 1) return '';
     D.talk.moves = 1;
     save();
     const list = [
@@ -1386,10 +1443,21 @@
         'Mutate',
         'Half your cells copy in a hurry. More break, but new genes are more likely.',
       ],
-      ['share', '#c93f84', 'Share', 'Take genes from your neighbors. Viruses can sneak in, too.'],
-      ['shelter', '#2a7fae', 'Shelter', 'Nobody copies, and far fewer cells die this turn.'],
+      !known && [
+        'share',
+        '#c93f84',
+        'Share',
+        'Take genes from your neighbors. Viruses can sneak in, too.',
+      ],
+      !known && [
+        'shelter',
+        '#2a7fae',
+        'Shelter',
+        'Nobody copies, and far fewer cells die this turn.',
+      ],
     ].filter(Boolean);
-    return `<h3 class="ask">New moves</h3><div class="newmoves">${list.map((m) => entry(...m)).join('')}</div>`;
+    if (!list.length) return '';
+    return `<h3 class="ask">New move${list.length > 1 ? 's' : ''}</h3><div class="newmoves">${list.map((m) => entry(...m)).join('')}</div>`;
   }
   // ---------- the lab ----------
   // Each era opens with a phage experiment. The player commits to a hypothesis, sees the result, and the outcome
@@ -1412,9 +1480,10 @@
   function begin(i) {
     if (mode.type === 'daily' || (mode.lab && mode.lab.ch === i)) return eraIntro(i);
     const k = CH[i].key,
-      // the first game starts right away: the experiment makes more sense once you have seen luck at work
+      // guided chapters come before their experiment: it makes more sense once you have seen it happen
       go = () => {
         if (!beginner(i)) return experiment(i);
+        if (i) return eraIntro(i);
         startEra(i);
         hide();
       },
@@ -1480,10 +1549,10 @@
       })
       .join('')}</div>`;
   }
-  // The first game comes before its experiment. Afterwards the lab leads on to Chapter 2, everywhere else to the simulation.
+  // Guided chapters come before their experiment. Then the lab leads on to the next chapter, everywhere else to the simulation.
   const won = (i) => mode.type === 'story' && ribbon().includes(i);
-  const fromLab = (i) => (won(i) ? cliffhanger(i, branch) : eraIntro(i));
-  const leaveLab = (i) => (won(i) ? cliffhanger(i, branch) : title());
+  const fromLab = (i) => (won(i) ? cliffhanger(i, split) : eraIntro(i));
+  const leaveLab = (i) => (won(i) ? cliffhanger(i, split) : title());
   const pickCard = (list, f) =>
     document
       .querySelectorAll('[data-o]')
@@ -1591,7 +1660,7 @@
       head = `<div class="sub">${iconSVG('flask', 17, '#7a4fd0')} The result</div><h2>${ok ? 'Your hypothesis holds up' : 'The result disagrees'}</h2><p class="sub">You said: ${o[0]}</p>${L.res ? figure(L.res, 'slim') : ''}`;
     const gain = won(i)
       ? ok
-        ? `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>You called it. That earns you an extra branch to choose from.</span></div>`
+        ? `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>You called it. That earns you an extra branch to choose from${waits(i) ? ' later' : ''}.</span></div>`
         : `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>A wrong guess is fine. That is how most experiments end, and it still taught you something.</span></div>`
       : ok
         ? `<div class="goalbox">${iconSVG('bulb', 24, '#8a5d00')}<span>${T(LAB[k].edge)} You also get an extra branch to choose from if you win.</span></div>`
@@ -1636,7 +1705,7 @@
     D.talk.lab = 1;
     save();
     show(
-      `<div class="sub">Your first day in the lab</div><h2>${seen ? 'How do we know it was luck?' : 'How does evolution work?'}</h2>${banner('', 'first_day') || figure('tree', 'slim')}<p>${seen ? 'You just saw a new gene turn up by accident. Or did it come <b>because</b> your cells were hungry?' : "You can't watch cells evolve for 4 billion years."} The best way to find out is to watch <b>phages</b>: tiny viruses that attack bacteria. They evolve in days, by the same rules.</p><p>From now on, you <b>hear a rumor</b> in each chapter, <b>test it</b> here, and <b>use what you learned</b> to help your cells.</p><div class="fact"><h3>${face('bot', 'big')} Meet Dr. Phage-Bot, your research agent</h3>It explains what is going on and keeps your notebook. The decisions are yours.</div><button class="ok" id="go">Show me the experiment</button>`,
+      `<div class="sub">Your first day in the lab</div><h2>${seen ? 'How do we know it was luck?' : 'How does evolution work?'}</h2>${banner('', 'first_day') || figure('tree', 'slim')}<p>${seen ? 'You just saw a new gene turn up by accident. Or did it come <b>because</b> your cells were hungry?' : "You can't watch cells evolve for 4 billion years."} The best way to find out is to watch <b>phages</b>: tiny viruses that attack bacteria. They evolve in days, by the same rules.</p><p>From now on, each chapter has <b>a rumor</b>. You <b>test it</b> here, and <b>use what you learned</b> to help your cells.</p><div class="fact"><h3>${face('bot', 'big')} Meet Dr. Phage-Bot, your research agent</h3>It explains what is going on and keeps your notebook. The decisions are yours.</div><button class="ok" id="go">Show me the experiment</button>`,
       { lab: true, close: () => leaveLab(i) },
     );
     on('go', go);
@@ -1676,13 +1745,13 @@
         mode.type === 'daily'
           ? `Chapter ${mode.plan.eras.indexOf(i) + 1} of 3`
           : `Chapter ${i + 1} of ${CH.length}`,
-      moves = newMoves(i), // then the card needs the room, and the picture was just on screen
+      moves = newMoves(i), // with these or the guide, the card needs the room, and the picture was just on screen
       lb =
         mode.type !== 'daily' && !moves && D.lab.found[c.key]
           ? `<p class="fromlab">${iconSVG('flask', 18, '#7a4fd0')}<span>${theCase(c.key).link}</span></p>`
           : '';
     show(
-      `${moves ? '' : banner(`ch${i + 1}_open`, `ch${i + 1}_danger`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(ERA_ICON[c.key], 48, '#fff')}</div>`}<div class="sub">${n}, ${c.era.charAt(0).toLowerCase() + c.era.slice(1)}</div><h2>${c.title}</h2>${T(beat(STORY[c.key].intro, lb))}<div class="goalbox">${iconSVG('target', 24, '#8a5d00')}<span>${T(STORY[c.key].goal)}. End with at least <b>${c.win} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</b> that have it.${c.hosts ? '' : " Broken cells don't count."}</span></div>${moves || needRow(c)}<button class="ok" id="go">Start</button>`,
+      `${moves || rookie ? '' : banner(`ch${i + 1}_open`, `ch${i + 1}_danger`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(ERA_ICON[c.key], 48, '#fff')}</div>`}<div class="sub">${n}, ${c.era.charAt(0).toLowerCase() + c.era.slice(1)}</div><h2>${c.title}</h2>${T(beat(STORY[c.key].intro, lb))}<div class="goalbox">${iconSVG('target', 24, '#8a5d00')}<span>${T(STORY[c.key].goal)}. End with at least <b>${c.win} ${c.hosts ? (c.hostKind === 'plant' ? 'plants' : 'giants') : 'cells'}</b> that have it.${c.hosts ? '' : " Broken cells don't count."}</span></div>${moves || (rookie ? '' : needRow(c))}<button class="ok" id="go">Start</button>`,
     );
     on('go', hide);
   }
@@ -1858,7 +1927,8 @@
       promo = up
         ? `<div class="promo">${emblem(up - 1, 64)}<span><small>New badge</small><b>${RANK_TEXT[AGENT.RANKS[up - 1].id]}</b></span></div>`
         : '';
-    const paper = publishWin(r);
+    const paper = publishWin(r),
+      ask = !paper || rookie; // the first two wins go straight on, and the postcard waits behind a button
     const last =
       mode.type === 'story'
         ? ci === CH.length - 1
@@ -1866,14 +1936,14 @@
           ? mode.ribbon.length === 3
           : true;
     show(
-      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${counted(r.score)} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button>${paper ? '' : '<button class="quiet" id="pc">Make a postcard</button>'}<button class="quiet" id="rp">How your gene spread</button>`,
+      `${banner(`ch${ci + 1}_danger`, `ch${ci + 1}_win`) || `<div class="hero" style="background:${GCOL[c.need]}">${iconSVG(c.need, 48, '#fff')}</div>`}<h2>${st.win}</h2>${starRow(r.stars, 38, true)}<p><b>${counted(r.score)} points</b>${r.isBest ? ', your best for this chapter' : ''}</p>${nextUp()}${promo}${r.fresh.map(found).join('')}${science(ci)}<button class="ok" id="nx">${last ? (mode.type === 'story' ? 'Go on' : mode.type === 'daily' ? 'See your result' : 'Done') : 'Go on'}</button>${ask ? '<button class="quiet" id="pc">Make a postcard</button>' : ''}<button class="quiet" id="rp">How your gene spread</button>`,
     );
     for (let i = 0; i < r.stars; i++) setTimeout(() => SND.sfx('star', i), 1500 + i * 300);
     on('rp', () => report(() => eraWinAgain()));
     const next = () => {
       if (paper)
         return review(paper, () =>
-          last && mode.type !== 'practice' ? onward() : postcard(cardData(), onward),
+          ask || (last && mode.type !== 'practice') ? onward() : postcard(cardData(), onward),
         );
       onward();
     };
@@ -1887,12 +1957,12 @@
     };
     on('nx', next);
     const mail = () => postcard(cardData(), eraWinAgain);
-    if (!paper) on('pc', mail);
+    if (ask) on('pc', mail);
     const html = $('pop').innerHTML;
     function eraWinAgain() {
       show(html);
       on('rp', () => report(eraWinAgain));
-      if (!paper) on('pc', mail);
+      if (ask) on('pc', mail);
       on('nx', next);
     }
   }
@@ -1907,15 +1977,25 @@
       stars: mode.stars,
       diff: mode.diff,
       lab: mode.lab,
+      owe: mode.owe,
     };
     D.reach = Math.max(D.reach, ch);
     save();
   }
-  // After the win card: the experiment if the first game went ahead of it, the cliffhanger, then the branch.
+  // After the win card: the experiment if a guided chapter went ahead of it, the cliffhanger, then the branch.
   function afterWin() {
     const early = !D.lab.found[CH[ci].key] && !(mode.lab && mode.lab.ch === ci);
-    if (ci === 0 && early) experiment(ci);
-    else cliffhanger(ci, ci === CH.length - 1 ? plan : branch);
+    if (ci < FIRST.LESSONS.length && early) experiment(ci);
+    else cliffhanger(ci, ci === CH.length - 1 ? plan : split);
+  }
+  // Most branches are about Share, viruses or Shelter. A new player meets those in Chapter 2, so the first branch
+  // waits: it comes after Chapter 3, together with that chapter's own.
+  const waits = (i) => i === 0 && beginner(1);
+  function split() {
+    if (!waits(ci)) return branch();
+    mode.owe = { ok: !!(mode.lab && mode.lab.ch === ci && mode.lab.ok) };
+    saveRun(ci + 1);
+    begin(ci + 1);
   }
   // Between chapters the family splits, and you follow one branch. Tapping one shows it on the living cells.
   const BRANCH_ICON = {
@@ -1953,16 +2033,17 @@
     q.gen = 0;
     return q;
   }
-  function branch() {
+  function branch(again) {
     toLab();
     S = family();
     S.traits = mode.traits;
     W.buildEra(S);
     const next = ci + 1,
-      bonus = !!(mode.lab && mode.lab.ch === ci && mode.lab.ok),
+      owed = ci > 1 && mode.owe,
+      bonus = owed ? owed.ok : !!(mode.lab && mode.lab.ch === ci && mode.lab.ok),
       offer = ENG.traitOffer(mode.traits, Math.random, bonus ? 4 : 3);
     show(
-      `<h2>Your family splits up</h2><p class="beat">Different branches became good at different things. <b>Which one do you follow?</b></p>${bonus ? '<p class="sub">Your supported hypothesis earned you a fourth choice.</p>' : ''}<div class="draft n${offer.length}">${offer
+      `<h2>${again === 2 ? 'And it splits again' : 'Your family splits up'}</h2><p class="beat">Different branches became good at different things. <b>Which one do you follow${again === 2 ? ' this time' : ''}?</b></p>${bonus ? '<p class="sub">Your supported hypothesis earned you a fourth choice.</p>' : ''}<div class="draft n${offer.length}">${offer
         .map(
           (k) =>
             `<button data-t="${k}"><i>${iconSVG(BRANCH_ICON[k], 30, '#fff')}</i><b>${TRAITS[k].name}</b></button>`,
@@ -1974,6 +2055,11 @@
     );
     commit('[data-t]', 'Follow this branch', (b) => {
       mode.traits = [...mode.traits, b.dataset.t];
+      if (owed) {
+        mode.owe = null;
+        saveRun(next, ci); // whoever leaves now still gets this chapter's own branch
+        return branch(2);
+      }
       saveRun(next);
       begin(next);
     });
@@ -3026,6 +3112,7 @@
         stars: r.stars || [],
         diff: r.diff,
         lab: r.lab,
+        owe: r.owe,
       };
       losses = 0;
       if (r.after == null) return begin(r.ch);
