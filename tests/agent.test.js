@@ -226,7 +226,7 @@ test('one failed download does not stop the game from being saved for offline pl
           saved.add(f);
         },
       };
-    const lists = vm.runInNewContext(read('sw.js') + ';({CORE,EXTRA,FILES})', {
+    const lists = vm.runInNewContext(read('sw.js') + ';({CORE,EXTRA,FILES,BASICS})', {
       self: { addEventListener: (k, f) => (on[k] = f), skipWaiting() {} },
       caches: { open: async () => cache },
       setTimeout: (f) => setImmediate(f),
@@ -239,11 +239,13 @@ test('one failed download does not stop the game from being saved for offline pl
   const a = load({ [pic]: 99 });
   await a.send('install');
   for (const f of a.CORE) assert.ok(a.saved.has(f), f);
-  await a.send('message', 'fill');
-  assert.equal(a.saved.size, a.FILES.length - 1);
+  await a.send('message', 'basics');
+  assert.equal(a.saved.size, a.BASICS.length - 1);
   a.down[pic] = 0;
-  await a.send('message', 'fill');
+  await a.send('message', 'basics');
   assert.ok(a.saved.has(pic));
+  // the first visit takes everything but the music and the moving pictures (tests/offline.test.js has the rest)
+  assert.deepEqual([...a.saved].sort(), [...a.BASICS].sort());
   // a script that fails once is tried again; one that never arrives stops the install
   const b = load({ 'js/ui.js': 1 });
   await b.send('install');

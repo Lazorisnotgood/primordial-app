@@ -105,7 +105,7 @@ This is an old picture from the game. We have since fixed it. Our lab pictures w
 - **You see it happen.** Cells shrink when they starve, light up when a gene spreads, and change with every branch your family takes.
 - **An agent without AI.** Dr. Phage-Bot is a short, readable list of rules. It asks questions instead of giving answers.
 - **Music that evolves.** Chapter 1 starts with three notes. Each chapter copies them and changes something, like a gene, until the finale plays the whole theme. You hear recorded piano, strings, horns, woodwinds, harp and choir, and low drums join in when danger rises. The [score is text](Primordial/Web/js/music.js), so you can change a tune in a pull request.
-- **Private and offline.** No accounts, ads, tracking or outside requests. After one visit, it works without a connection.
+- **Private and offline.** No accounts, ads, tracking or outside requests. After one visit, about 7 MB, the game works without a connection, with all texts and still pictures. Music and moving pictures are saved once you have met them, or all together with one button in Settings (about 18 MB more).
 - **Sources included.** The field guide lists the studies, and what the game simplifies.
 
 ## Make your own version

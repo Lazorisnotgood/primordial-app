@@ -3237,6 +3237,62 @@
     );
     on('gc', () => copy('https://' + REPO));
   }
+  // The offline part of the settings: what is saved, how much the rest is, and a button for it
+  const KEPT = {
+    done: 'Everything is saved. The whole game works without a connection.',
+    stopped: 'Stopped. What has arrived is saved.',
+    full: "This device doesn't have enough free space.",
+    failed: 'Some files are still missing. Check your connection and try again.',
+  };
+  async function keepRow() {
+    if (inApp || !('serviceWorker' in navigator)) return;
+    const row = $('keep'),
+      text = $('kept'),
+      b = $('kall'),
+      put = (t) => t !== text.textContent && (text.textContent = t),
+      run = () => {
+        b.textContent = 'Stop';
+        b.onclick = () => KEEP.stop();
+        const tell = (part) => {
+          row.style.setProperty('--got', pct(part));
+          put(`Saving: ${Math.floor(part * 10) * 10}%`); // in steps, so a screen reader isn't busy all the time
+        };
+        row.classList.add('busy');
+        tell(Math.max(0, KEEP.now));
+        KEEP.save(tell).then((end) => {
+          row.classList.remove('busy');
+          rest(KEPT[end]);
+        });
+      },
+      rest = async (said) => {
+        const { files } = await KEEP.missing(),
+          big = files.some((f) => /^assets\/(music|motion)\//.test(f)),
+          mb = Math.max(1, Math.round(KEEP.size(files)));
+        put(
+          said ||
+            (files.length
+              ? big
+                ? 'Texts and still pictures work offline. Save the music and moving pictures, too?'
+                : 'A few files are still missing.'
+              : KEPT.done),
+        );
+        if (!files.length && document.activeElement === b) row.focus(); // the button goes away
+        b.hidden = !files.length;
+        b.textContent = `Save ${mb} MB`;
+        b.setAttribute('aria-label', `Save everything for offline play, ${mb} MB`);
+        b.onclick = () => {
+          b.removeAttribute('aria-label');
+          run();
+        };
+      };
+    try {
+      if (KEEP.now >= 0) run();
+      else await rest();
+      row.hidden = false;
+    } catch (e) {
+      // this browser can't save the game, for example in a private window
+    }
+  }
   function settings(back) {
     const s = D.set;
     show(
@@ -3246,6 +3302,7 @@
     (k) =>
       `<button data-d="${k}" class="${s.diff === k ? 'sel' : ''}" aria-pressed="${s.diff === k}">${DIFF[k].name}</button>`,
   ).join('')}</div></div>
+  <div class="set" id="keep" tabindex="-1" hidden><span>Play offline<small id="kept" role="status"></small></span><button id="kall"></button></div>
   <button class="quiet" id="wipe">Erase my progress</button><p class="sub">Progress is stored only on this device. Nothing is sent anywhere.</p>${inApp ? '' : '<button class="quiet" id="jn">Help build this game</button>'}`,
       { wide: true, close: back || (() => {}) },
     );
@@ -3276,6 +3333,7 @@
       save();
       haptic('light');
     };
+    keepRow();
     $('puz').onchange = (e) => {
       s.hands = e.target.checked;
       if (!s.hands) closeHand();
@@ -3596,7 +3654,10 @@
       navigator.serviceWorker
         .register('sw.js')
         .then(() => navigator.serviceWorker.ready)
-        .then((r) => r.active.postMessage('fill'))
+        .then((r) => {
+          r.active.postMessage('basics');
+          KEEP.watch();
+        })
         .catch(() => {}),
     );
   window.PRIMORDIAL = {

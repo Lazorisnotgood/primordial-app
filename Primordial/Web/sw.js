@@ -20,6 +20,7 @@ const CORE = [
   'js/chapters.js',
   'js/first.js',
   'js/hands.js',
+  'js/offline.js',
   'js/motion.js',
   'js/life.js',
   'js/world.js',
@@ -221,15 +222,18 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim()),
   );
 });
-// The page sends this on every visit: save whatever is still missing, a few files at a time and in order,
-// so the game stays quick while it fills up.
+// Music and moving pictures are most of the download. They are saved once they were played, or when the player
+// asks for everything in Settings (js/offline.js).
+const BASICS = FILES.filter((f) => !/^assets\/(motion|music)\//.test(f));
 self.addEventListener('message', (e) => {
-  if (e.data !== 'fill') return;
+  // Settings asks what belongs to the game
+  if (e.data === 'list') return e.ports[0].postMessage({ cache: CACHE, files: FILES });
+  // The page sends this on every visit: save what is still missing of the basics, a few files at a time and in
+  // order, so the game stays quick while it fills up.
+  if (e.data !== 'basics') return;
   e.waitUntil(
     caches.open(CACHE).then((c) => {
-      const net = self.navigator && self.navigator.connection,
-        // a phone that saves data only gets the moving pictures and the music when they are needed
-        todo = FILES.filter((f) => !(net && net.saveData && /^assets\/(motion|music)\//.test(f))),
+      const todo = [...BASICS],
         next = () => {
           const f = todo.shift();
           if (!f) return;
