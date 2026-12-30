@@ -2862,39 +2862,39 @@
     document.querySelector('.tabs').scrollLeft = sx;
     document.querySelector(`[data-tab="${b.dataset.tab}"]`).focus({ preventScroll: true });
   }
-    // Tabs follow the W3C pattern: one Tab stop, arrows move and open, Home/End jump.
-    function wireTabs(open) {
-      const tabs = [...document.querySelectorAll('[data-tab]')];
-      tabs.forEach((b, i) => {
-        b.onclick = () => {
+  // Tabs follow the W3C pattern: one Tab stop, arrows move and open, Home/End jump.
+  function wireTabs(open) {
+    const tabs = [...document.querySelectorAll('[data-tab]')];
+    tabs.forEach((b, i) => {
+      b.onclick = () => {
+        SND.sfx('tap');
+          keepTab(b, () => open(b.dataset.tab));
+        };
+        b.onkeydown = (e) => {
+          const n = {
+            ArrowRight: (i + 1) % tabs.length,
+            ArrowLeft: (i - 1 + tabs.length) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1,
+          }[e.key];
+          if (n === undefined) return;
+          e.preventDefault();
           SND.sfx('tap');
-            keepTab(b, () => open(b.dataset.tab));
-          };
-          b.onkeydown = (e) => {
-            const n = {
-              ArrowRight: (i + 1) % tabs.length,
-              ArrowLeft: (i - 1 + tabs.length) % tabs.length,
-              Home: 0,
-              End: tabs.length - 1,
-            }[e.key];
-            if (n === undefined) return;
-            e.preventDefault();
-            SND.sfx('tap');
-            keepTab(tabs[n], () => open(tabs[n].dataset.tab));
-          };
-        });
-      }
+          keepTab(tabs[n], () => open(tabs[n].dataset.tab));
+        };
+      });
+    }
   function guide(tab = 'play', back) {
-  seen('guide');
-  show(
-    `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
-      .map(
-        ([k, [n]]) =>
-            `<button role="tab" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${n}</button>`,
-        )
-        .join('')}</div><div role="tabpanel">${TABS[tab][1]()}</div>`,
-      { wide: true, close: back || (() => {}) },
-    );
+    seen('guide');
+    show(
+      `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
+          .map(
+          ([k, [n]]) =>
+              `<button role="tab" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${n}</button>`,
+            )
+            .join('')}</div><div role="tabpanel">${TABS[tab][1]()}</div>`,
+          { wide: true, close: back || (() => {}) },
+      );
     wireTabs((t) => guide(t, back));
   }
   const discovery = (c) =>
