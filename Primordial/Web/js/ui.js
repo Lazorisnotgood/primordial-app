@@ -2866,30 +2866,30 @@
     function wireTabs(open) {
       const tabs = [...document.querySelectorAll('[data-tab]')];
       tabs.forEach((b, i) => {
-          b.onclick = () => {
+        b.onclick = () => {
+          SND.sfx('tap');
+            keepTab(b, () => open(b.dataset.tab));
+          };
+          b.onkeydown = (e) => {
+            const n = {
+              ArrowRight: (i + 1) % tabs.length,
+              ArrowLeft: (i - 1 + tabs.length) % tabs.length,
+              Home: 0,
+              End: tabs.length - 1,
+            }[e.key];
+            if (n === undefined) return;
+            e.preventDefault();
             SND.sfx('tap');
-              keepTab(b, () => open(b.dataset.tab));
-            };
-            b.onkeydown = (e) => {
-              const n = {
-                ArrowRight: (i + 1) % tabs.length,
-                ArrowLeft: (i - 1 + tabs.length) % tabs.length,
-                Home: 0,
-                End: tabs.length - 1,
-              }[e.key];
-              if (n === undefined) return;
-              e.preventDefault();
-              SND.sfx('tap');
-              keepTab(tabs[n], () => open(tabs[n].dataset.tab));
-            };
-          });
-        }
-    function guide(tab = 'play', back) {
-    seen('guide');
-    show(
-      `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
-        .map(
-          ([k, [n]]) =>
+            keepTab(tabs[n], () => open(tabs[n].dataset.tab));
+          };
+        });
+      }
+  function guide(tab = 'play', back) {
+  seen('guide');
+  show(
+    `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
+      .map(
+        ([k, [n]]) =>
             `<button role="tab" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${n}</button>`,
         )
         .join('')}</div><div role="tabpanel">${TABS[tab][1]()}</div>`,
