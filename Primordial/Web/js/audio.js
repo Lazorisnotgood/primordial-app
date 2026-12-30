@@ -733,6 +733,12 @@
           S(t + i * 0.09, 0.1, 0.003, 0.14, { wet: 0.25 }),
         );
     },
+    // a DNA piece that fits: a wooden click, and one step up the chapter's scale for every piece
+    pair(t, i = 0) {
+      const m = mtof(tone(i, 1));
+      osc('triangle', m, t, 0.2, S(t, 0.3, 0.002, 0.18, { wet: 0.25 }));
+      fm(t, m * 2, 3, 0.7, 0.25, S(t, 0.1, 0.002, 0.24, { wet: 0.4 }));
+    },
     // committing to a hypothesis: two soft notes that belong together
     chime(t) {
       [0, 4, 7].forEach((d, i) => {
