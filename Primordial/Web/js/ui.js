@@ -2859,8 +2859,15 @@
     const sx = b.parentNode.scrollLeft;
     draw();
     $('pop').classList.add('still');
-    document.querySelector('.tabs').scrollLeft = sx;
-    document.querySelector(`[data-tab="${b.dataset.tab}"]`).focus({ preventScroll: true });
+    const row = document.querySelector('.tabs'),
+      now = document.querySelector(`[data-tab="${b.dataset.tab}"]`);
+    row.scrollLeft = sx;
+    now.focus({ preventScroll: true });
+    // an arrow key can open a tab outside the visible part of the row
+    const r = row.getBoundingClientRect(),
+      t = now.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 24;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 24;
   }
   // Tabs follow the W3C pattern: one Tab stop, arrows move and open, Home/End jump.
   function wireTabs(open) {
@@ -2871,6 +2878,7 @@
         keepTab(b, () => open(b.dataset.tab));
       };
       b.onkeydown = (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return; // the browser's own keys, such as Alt+Left for Back
         const n = {
           ArrowRight: (i + 1) % tabs.length,
           ArrowLeft: (i - 1 + tabs.length) % tabs.length,
@@ -3613,7 +3621,9 @@
       return;
     }
     if (open && e.key === 'Tab') {
-      const f = [...$('pop').querySelectorAll('button,input,summary')].filter((x) => !x.disabled);
+      const f = [...$('pop').querySelectorAll('button,input,summary')].filter(
+        (x) => !x.disabled && x.tabIndex >= 0,
+      );
       if (!f.length) return;
       const i = f.indexOf(document.activeElement);
       if (e.shiftKey && i <= 0) {
