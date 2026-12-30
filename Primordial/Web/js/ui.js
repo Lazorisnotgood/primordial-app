@@ -41,6 +41,7 @@
     slips: 0,
     credit: null,
     place: 0,
+    hands: {}, // puzzles solved, by kind
     news: {}, // sections with something the player hasn't opened yet: a dot on the title screen
     set: {
       music: 0.7,
@@ -50,6 +51,7 @@
       calm: LESS.matches,
       open: false,
       agent: true,
+      hands: true, // do some moves by hand, see hands.js
       diff: 'easy', // new players start gently. Settings and the title screen offer more
     },
   });
@@ -415,6 +417,7 @@
   let scene = null;
   function playScene(steps, done, ch, cast, world) {
     timers++;
+    closeHand();
     busy = false;
     closeDrawer(true);
     hide();
@@ -1173,7 +1176,15 @@
 
   // ---------- a turn ----------
   function play(a) {
-    if (busy || !S || S.over || S.eventKey || !has(a) || !$('ov').classList.contains('hidden'))
+    if (
+      busy ||
+      hand ||
+      !S ||
+      S.over ||
+      S.eventKey ||
+      !has(a) ||
+      !$('ov').classList.contains('hidden')
+    )
       return;
     SND.unlock();
     if (!ENG.canAct(S, a)) {
@@ -1181,16 +1192,25 @@
       toast(iconSVG('atp', 24, '#ffcf5a'), 'Not enough energy', 'Grow to earn 1 energy.');
       return;
     }
-    busy = true;
-    later(() => (busy = false), 420);
     hideInspect();
     closeDrawer();
+    const kind = handPlan('before', a);
+    if (kind) {
+      SND.sfx('tap');
+      openHand(kind, () => move(a));
+    } else move(a);
+  }
+  function move(a) {
+    busy = true;
     const risk = ENG.odds(S).strike,
       had = { energy: S.energy, k: haveCount() },
       rep = ENG.stepGen(S, a);
     remember();
     bot.acts.push(a);
     low = Math.min(low, S.cells.length);
+    const kind = handPlan('after', a, rep);
+    later(() => (busy = false), kind ? 800 : 420);
+    if (kind === 'lucky') W.conceal(newborn(rep));
     W.sync(rep);
     showOff(rep, had);
     if (a === 'mutate') D.talk.mutate = 1;
@@ -1227,11 +1247,343 @@
     hush();
     if (S.over) later(S.over === 'win' ? eraWin : eraLose, 1700);
     else if (S.eventKey) later(eventCard, 1000);
+    else if (kind) later(() => openHand(kind, () => later(() => geneZoom(rep), 500), rep), 780);
     else {
       overhear(rep);
       later(() => geneZoom(rep), 900);
     }
   }
+
+  // ---------- hands-on puzzles ----------
+  // Some moves the player does by hand, see hands.js. Skipping is free, and there is no clock.
+  let hand = null, // the puzzle on screen
+    bout = { at: -9, count: 0, skips: 0, last: null, R: Math.random }; // this chapter's puzzles
+  const mainGene = () => CH[S.ch].carrier || CH[S.ch].need;
+  // cells in which the chapter's gene has just appeared for the very first time
+  function newborn(rep) {
+    const g = CH[S.ch].need,
+      all = S.cells.filter((x) => x.g.has(g)),
+      l = all.filter((x) => rep.gained.some((q) => q.id === x.id && q.gene === g));
+    return l.length === all.length ? l.map((x) => x.id) : [];
+  }
+  function handPlan(when, act, rep) {
+    if (!D.set.hands || mode.type === 'daily' || S.over || S.eventKey) return null;
+    const c = CH[S.ch],
+      has = S.cells.filter((x) => x.g.has(mainGene())).length;
+    return HANDS.pick(
+      {
+        when,
+        act,
+        key: c.key,
+        ch: S.ch,
+        gen: S.gen,
+        gens: c.gens,
+        gapped: S.gen + (rep ? 0 : 1) - bout.at,
+        count: bout.count,
+        skips: bout.skips,
+        last: bout.last,
+        seen: D.hands,
+        shares: !!HANDS.DANGER[c.key],
+        broken: S.cells.some((x) => x.bad),
+        has: c.hosts ? 0 : has, // with hosts, the danger is about the hosts
+        lacks: S.cells.length - has,
+        strike: ENG.odds(S).strike,
+        virus: rep && rep.virus,
+        lucky: rep && newborn(rep).length > 0,
+      },
+      bout.R,
+    );
+  }
+  const handSay = (k, more = {}) => {
+    const g = mainGene(),
+      m = { gene: `[${g}]`, n: 3, danger: (HANDS.DANGER[CH[S.ch].key] || {}).text, ...more };
+    return T(HANDS.WORDS[hand.q.kind][k].replace(/\{(\w+)\}/g, (_, q) => m[q]));
+  };
+  function handTell(html, cl = '') {
+    const p = $('hq');
+    p.innerHTML = html;
+    $('hands').classList.remove('slip', 'won');
+    void p.offsetWidth; // so the shake starts again
+    if (cl) $('hands').classList.add(cl);
+  }
+  const tile = (q) => `style="background:${HANDS.COLOR[q]}"`;
+  function handBody(q) {
+    if (q.kind === 'copy' || q.kind === 'mend')
+      return `<div class="helix" aria-hidden="true">${q.strand.map((b, i) => `<div>${HANDS.piece(b)}<i data-slot="${i}">${q.gaps.includes(i) ? '' : HANDS.piece(HANDS.PAIR[b], true)}</i></div>`).join('')}</div>
+      <div class="keys">${HANDS.BASES.map((b) => `<button data-h="${b}" aria-label="Piece ${b}">${HANDS.piece(b, true)}</button>`).join('')}</div>`;
+    if (q.kind === 'spot')
+      return `<div class="letters" style="--n:${q.a.length}"><small>Original</small><div>${q.a.map((b) => `<b ${tile(b)}>${b}</b>`).join('')}</div><small>Copy</small><div>${q.b.map((b, i) => `<button data-h="${i}" ${tile(b)} aria-label="Letter ${i + 1}: ${b}. The original has ${q.a[i]}.">${b}</button>`).join('')}</div></div>`;
+    if (q.kind === 'kin')
+      return `<div class="kin">${q.list.map((s, i) => `<button data-h="${i}" aria-pressed="false" aria-label="Cell ${i + 1}: ${s.join(' ')}">${s.map((b) => `<b ${tile(b)}>${b}</b>`).join('')}</button>`).join('')}</div>`;
+    if (q.kind === 'job')
+      return `<div class="jobs">${q.list.map((g, i) => `<button data-h="g${g}" aria-pressed="false" aria-label="${HANDS.GENE[g][0]}">${geneBadge(g, 34)}</button><button data-h="j${q.jobs[i]}" aria-pressed="false">${HANDS.GENE[q.jobs[i]][1]}</button>`).join('')}</div>`;
+    if (q.kind === 'ring')
+      return `<div class="rings">${q.list.map((g) => `<button data-h="${g}"><i style="border-color:${GCOL[g]}">${iconSVG(g, 26, '#fff')}</i>${HANDS.GENE[g][0]}</button>`).join('')}</div>`;
+    if (q.kind === 'key')
+      return `<div class="locks">${HANDS.phage(q.foot)}<span class="sr">The foot of the phage is ${HANDS.SHAPE[q.foot]}.</span><div>${q.list.map((s) => `<button data-h="${s}" aria-label="Cell with a ${HANDS.SHAPE[s]} opening">${HANDS.lock(s)}</button>`).join('')}</div></div>`;
+    return '';
+  }
+  function openHand(kind, then, rep) {
+    if (!S || S.over || S.eventKey || mode.type === 'title') return;
+    const c = CH[S.ch],
+      q = HANDS.make(kind, { seen: D.hands, key: c.key, ch: S.ch, need: c.need }, bout.R);
+    hand = {
+      q,
+      then,
+      slips: 0,
+      step: 0,
+      won: false,
+      found: new Set(),
+      back: document.activeElement,
+    };
+    bout.at = S.gen + (rep ? 0 : 1);
+    if (kind !== 'lucky') bout.count++;
+    bout.last = kind;
+    hush();
+    hideInspect();
+    $('hands').innerHTML =
+      `<header>${iconSVG('bulb', 20, '#ffcf5a')}<p id="hq" role="status">${handSay('ask')}</p><button id="hskip">Skip</button></header>${handBody(q)}`;
+    $('hands').className = 'h-' + kind;
+    document.body.classList.add('handson');
+    $('hskip').onclick = skipHand;
+    if (HANDS.INSCENE[kind]) sceneHand(kind);
+    else nextSlot();
+    W.resize(true);
+    $('hands').focus({ preventScroll: true });
+  }
+  // DNA: which gap is next
+  function nextSlot() {
+    if (!hand.q.gaps) return;
+    const i = hand.q.gaps[hand.step];
+    document
+      .querySelectorAll('#hands [data-slot]')
+      .forEach((e) => e.classList.toggle('now', +e.dataset.slot === i));
+    if (i == null) return;
+    const s = document.createElement('span');
+    s.className = 'sr';
+    s.textContent = ` Piece ${hand.step + 1} of ${hand.q.gaps.length}: the partner of ${hand.q.strand[i]}.`;
+    $('hq').append(s);
+  }
+  $('hands').addEventListener('click', (e) => {
+    if (!hand) return;
+    if (hand.won) return endHand(); // whoever has read it can go on
+    const b = e.target.closest('[data-h]');
+    if (b) tryHand(b);
+  });
+  function tryHand(b) {
+    const { q } = hand,
+      x = b.dataset.h;
+    if (q.gaps) {
+      const i = q.gaps[hand.step];
+      if (HANDS.PAIR[q.strand[i]] !== x) return slipHand('', b);
+      document.querySelector(`#hands [data-slot="${i}"]`).innerHTML = HANDS.piece(x, true);
+      SND.sfx('pair', hand.step++);
+      haptic('light');
+      if (hand.step === q.gaps.length) return winHand('', q.kind === 'copy');
+      handTell(handSay('ask'));
+      return nextSlot();
+    }
+    // two taps make a pair
+    if (q.kind === 'kin' || q.kind === 'job') {
+      const one = document.querySelector('#hands .on'),
+        side = (e) => q.kind === 'job' && e.dataset.h[0],
+        press = (e, v) => {
+          e.classList.toggle('on', v);
+          e.setAttribute('aria-pressed', v);
+        };
+      if (b.classList.contains('yes')) return;
+      if (one) press(one, false);
+      if (one === b) return;
+      if (!one || (q.kind === 'job' && side(one) === side(b))) {
+        SND.sfx('tap');
+        return press(b, true);
+      }
+      const [u, v] = [one, b].map((e) => e.dataset.h);
+      if (q.kind === 'kin') {
+        if (q.list[u].join() !== q.list[v].join()) return slipHand('', b);
+        one.classList.add('yes');
+        return winHand('', b);
+      }
+      if (u.slice(1) !== v.slice(1))
+        return slipHand({ job: HANDS.GENE[(u[0] === 'g' ? u : v).slice(1)][1] }, b);
+      for (const e of [one, b]) {
+        e.classList.add('yes');
+        if (e.dataset.h[0] === 'j') e.innerHTML = geneBadge(e.dataset.h.slice(1), 24) + e.innerHTML;
+      }
+      SND.sfx('pair', hand.step++);
+      haptic('light');
+      if (hand.step === q.list.length) return winHand('', b);
+      return handTell(handSay('ask'));
+    }
+    if (q.kind === 'spot')
+      return +x === q.at ? winHand({ a: q.a[q.at], b: q.b[q.at] }, b) : slipHand('', b);
+    if (q.kind === 'ring')
+      return x === q.need
+        ? winHand('', b, CH[S.ch].hosts ? 'host' : 'done')
+        : slipHand({ job: HANDS.GENE[x][1] }, b);
+    if (q.kind === 'key') {
+      // the phage goes there and tries
+      const v = document.querySelector('#hands .virus'),
+        r = b.getBoundingClientRect(),
+        o = v.parentNode.getBoundingClientRect();
+      v.style.setProperty('--dx', r.left + r.width / 2 - o.left - o.width / 2 + 'px');
+      return x === q.foot ? winHand('', b) : slipHand('', b);
+    }
+  }
+  function slipHand(more, b) {
+    hand.slips++;
+    SND.sfx('nope');
+    haptic('warning');
+    handTell(handSay('slip', more || {}), 'slip');
+    if (b) {
+      b.classList.remove('no');
+      void b.offsetWidth;
+      b.classList.add('no');
+    }
+    if (hand.slips > 1) hintHand();
+  }
+  function winHand(more, b, words = 'done') {
+    const { q } = hand;
+    hand.won = true;
+    if (b && b.classList) b.classList.add('yes');
+    D.hands[q.kind] = (D.hands[q.kind] || 0) + 1;
+    bout.skips = 0;
+    const r = HANDS.reward(ENG, S, q.kind, bout.R),
+      // the very first turns don't show energy yet
+      chip = r.cell
+        ? ['copy', '+1 cell']
+        : r.healed
+          ? ['copy', '1 cell healed']
+          : r.energy && !document.body.classList.contains('onemove') && ['atp', '+1 energy'];
+    if (r.cell) {
+      remember();
+      W.sync();
+      if (HANDS.WORDS[q.kind].cell) words = 'cell';
+    }
+    if (r.cell || r.healed) W.mark(r.cell || r.healed, '#7df0b4');
+    handTell(
+      handSay(words, more || {}) +
+        (chip ? ` <em>${iconSVG(chip[0], 15, '#12304a')}${chip[1]}</em>` : ''),
+      'won',
+    );
+    $('hskip').textContent = 'Go on';
+    if (Object.values(D.hands).reduce((a, n) => a + n, 0) >= 15) award('hands');
+    save();
+    SND.sfx('chime');
+    haptic('success');
+    renderHUD();
+    const h = hand;
+    later(() => hand === h && endHand(), 2100);
+  }
+  function skipHand() {
+    if (!hand) return;
+    if (!hand.won) {
+      bout.skips++;
+      SND.sfx('tap');
+    }
+    endHand();
+  }
+  function endHand() {
+    const f = hand && hand.then;
+    closeHand();
+    if (f) f();
+  }
+  function closeHand() {
+    if (!hand) return;
+    cancelAnimationFrame(hand.f);
+    clearTimeout(hand.t);
+    W.reveal();
+    const { back } = hand;
+    hand = null;
+    $('hands').className = 'hidden';
+    $('hands').innerHTML = $('spots').innerHTML = '';
+    $('spots').classList.add('hidden');
+    document.body.classList.remove('handson');
+    W.resize(true);
+    if (back && back.isConnected) back.focus({ preventScroll: true });
+  }
+  // Played with the real cells. Every cell that matters also has a button that follows it, for keyboards and
+  // screen readers. Fingers and mice tap the picture itself.
+  function sceneHand(kind) {
+    const g = mainGene(),
+      want =
+        kind === 'lucky' ? S.cells.filter((x) => x.g.has(g)) : S.cells.filter((x) => !x.g.has(g)),
+      rest = S.cells.filter((x) => !want.includes(x)).slice(0, 4),
+      name = GENES[g].name;
+    hand.want = new Set(want.map((x) => x.id));
+    $('spots').innerHTML = [...want.slice(0, 5), ...rest]
+      .sort((a, b) => a.id - b.id)
+      .map(
+        (x) =>
+          `<button data-id="${x.id}" aria-label="Cell ${x.id}, ${kind === 'lucky' ? (hand.want.has(x.id) ? 'glowing' : 'ordinary') : hand.want.has(x.id) ? `without the ${name}` : `has the ${name}`}"></button>`,
+      )
+      .join('');
+    $('spots').classList.remove('hidden');
+    const follow = () => {
+      if (!hand) return;
+      for (const e of $('spots').children) {
+        const p = W.screenOf(+e.dataset.id);
+        e.hidden = !p;
+        if (!p) continue;
+        const d = Math.max(44, p.r * 2.5);
+        e.style.width = e.style.height = d + 'px';
+        e.style.transform = `translate(${(p.x - d / 2).toFixed(1)}px,${(p.y - d / 2).toFixed(1)}px)`;
+      }
+      hand.f = requestAnimationFrame(follow);
+    };
+    follow();
+    hand.t = setTimeout(hintHand, 7000);
+  }
+  function spotFor(id) {
+    let e = $('spots').querySelector(`[data-id="${id}"]`);
+    if (!e) {
+      e = document.createElement('button');
+      e.dataset.id = id;
+      e.tabIndex = -1;
+      $('spots').append(e);
+    }
+    return e;
+  }
+  function hintHand() {
+    if (!hand || hand.won || !hand.want) return;
+    [...hand.want]
+      .filter((id) => !hand.found.has(id))
+      .slice(0, hand.q.n - hand.found.size)
+      .forEach((id) => spotFor(id).classList.add('hint'));
+  }
+  $('spots').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]');
+    if (b) tapCell(+b.dataset.id);
+  });
+  function tapCell(id, x, y) {
+    if (!hand || !hand.want) return;
+    if (hand.won) return endHand();
+    // cells overlap: near enough to a right one counts
+    if (x != null && !hand.want.has(id)) {
+      const near = [...hand.want].find((q) => {
+        const p = !hand.found.has(q) && W.screenOf(q);
+        return p && Math.hypot(p.x - x, p.y - y) < Math.max(24, p.r * 1.3);
+      });
+      if (near) id = near;
+    }
+    if (id == null || hand.found.has(id)) return;
+    if (!hand.want.has(id)) return slipHand();
+    hand.found.add(id);
+    const e = spotFor(id);
+    e.classList.remove('hint');
+    e.classList.add('got');
+    if (hand.found.size >= hand.q.n) {
+      if (hand.q.kind === 'lucky') {
+        W.reveal();
+        SND.sfx('gene');
+      }
+      return winHand();
+    }
+    SND.sfx('pair', hand.found.size);
+    haptic('light');
+    handTell(`${handSay('ask')} <b>${hand.found.size} of ${hand.q.n}</b>`);
+  }
+
   // Show, don't tell: words that rise from the cells, a wave of light, or water that boils up.
   const STRESS = {
     soup: 'Starving',
@@ -1412,6 +1764,8 @@
       perks: daily || rookie ? [] : perks(),
     });
     remember();
+    closeHand();
+    bout = { at: -9, count: 0, skips: 0, last: null, R: ENG.makeRng((seed ^ 0x3c6ef372) >>> 0) };
     if (rookie) {
       D.talk.guided = 1;
       guideMe();
@@ -1465,6 +1819,7 @@
   // Either way the discovery is logged only after the player has read the result correctly.
   function toLab() {
     timers++;
+    closeHand();
     busy = false;
     closeDrawer(true);
     hideInspect();
@@ -2333,6 +2688,7 @@
     $('inspect').classList.add('hidden');
   }
   function inspect(id, px, py) {
+    if (hand) return tapCell(id, px, py);
     const x = id && S && S.cells.find((q) => q.id === id);
     if (!x) return hideInspect();
     SND.sfx('tap');
@@ -2385,6 +2741,12 @@
        '#2a7fae',
        'Shelter (1 energy)',
        'Nobody copies. The risk this turn drops by more than half.',
+     ],
+     [
+       'bulb',
+       '#a8741a',
+       'Puzzles',
+       'Now and then you do a move by hand. A solved puzzle adds a cell, heals one or earns 1 energy. There is no clock, and Skip costs nothing. You can switch them off in Settings.',
      ],
      [
        'flask',
@@ -2879,7 +3241,7 @@
     const s = D.set;
     show(
       `<h2>Settings</h2><label class="set">Music<input type="range" id="vm" min="0" max="1" step=".05" value="${s.music}" aria-valuetext="${pct(s.music)}"><span class="vol" aria-hidden="true">${pct(s.music)}</span></label><label class="set">Sound effects<input type="range" id="vs" min="0" max="1" step=".05" value="${s.sfx}" aria-valuetext="${pct(s.sfx)}"><span class="vol" aria-hidden="true">${pct(s.sfx)}</span></label>
-  <label class="set"><span>Calm mode<small>No screen shake, camera drift or moving pictures</small></span><input type="checkbox" id="calm" ${s.calm ? 'checked' : ''}></label><label class="set"><span>Vibration<small>Short taps on phones that support it</small></span><input type="checkbox" id="buzz" ${s.buzz ? 'checked' : ''}></label><label class="set"><span>Open every chapter<small>Handy for teachers</small></span><input type="checkbox" id="open" ${s.open ? 'checked' : ''}></label>
+  <label class="set"><span>Calm mode<small>No screen shake, camera drift or moving pictures</small></span><input type="checkbox" id="calm" ${s.calm ? 'checked' : ''}></label><label class="set"><span>Vibration<small>Short taps on phones that support it</small></span><input type="checkbox" id="buzz" ${s.buzz ? 'checked' : ''}></label><label class="set"><span>Puzzles<small>Do some moves by hand: match, copy and find</small></span><input type="checkbox" id="puz" ${s.hands ? 'checked' : ''}></label><label class="set"><span>Open every chapter<small>Handy for teachers</small></span><input type="checkbox" id="open" ${s.open ? 'checked' : ''}></label>
   <div class="set" style="display:block">Difficulty for new games<div class="seg">${LEVELS.map(
     (k) =>
       `<button data-d="${k}" class="${s.diff === k ? 'sel' : ''}" aria-pressed="${s.diff === k}">${DIFF[k].name}</button>`,
@@ -2913,6 +3275,11 @@
       s.buzz = e.target.checked;
       save();
       haptic('light');
+    };
+    $('puz').onchange = (e) => {
+      s.hands = e.target.checked;
+      if (!s.hands) closeHand();
+      save();
     };
     $('open').onchange = (e) => {
       s.open = e.target.checked;
@@ -3064,6 +3431,7 @@
     `<svg class="ring" viewBox="0 0 284 88" aria-hidden="true">${CH.map((_, i) => `<rect class="${i < done ? 'done' : i === done ? 'now' : ''}" x="3" y="3" width="278" height="82" rx="41" pathLength="800" stroke-dasharray="84 716" stroke-dashoffset="${-i * 100 - 8}"/>`).join('')}</svg>`;
   function title() {
     timers++;
+    closeHand();
     busy = false;
     hide();
     hush();
@@ -3161,6 +3529,16 @@
       return;
     }
     if (!$('zoom').classList.contains('hidden')) $('zoom').click();
+    if (hand && !open && k !== 'm' && k !== 'tab') {
+      const keys = [...document.querySelectorAll('#hands [data-h]')];
+      if (k === 'escape') skipHand();
+      else if (!hand.won && !e.repeat) {
+        const b =
+          keys.find((q) => q.dataset.h.toLowerCase() === k) || (/^[1-9]$/.test(k) && keys[k - 1]);
+        if (b) tryHand(b);
+      }
+      return;
+    }
     if (k === 'escape') {
       if (!open && !docked() && !$('drawer').classList.contains('hidden')) closeDrawer();
       else open ? closeCard() : pauseMenu();

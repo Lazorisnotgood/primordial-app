@@ -28,6 +28,8 @@ All paths are inside `Primordial/Web/`.
 
 **Change the first minutes.** The opening story, the guide in Chapters 1 and 2 and the hints after that are in `js/first.js`. Assume that the player has never heard of genes: one new idea per tap, at most 25 words. The tests play the guided chapters hundreds of times. Following the guide has to win at least 95% of them on the easiest level.
 
+**Change or add a puzzle.** The nine hands-on puzzles are in `js/hands.js`: when they come, their words (at most 12 at a time), and what they are worth. `js/ui.js` draws and plays them. A puzzle has to be what the cells do in that very move, with exactly one solution and no clock. It also has to work with a keyboard. The tests solve hundreds of each and fail if puzzles make a chapter harder, or much easier.
+
 **Change the story.** The gossip, rumors and cliffhangers are in `js/chapters.js`. Lines have at most 25 words, lines during the game at most 9. A cell may be wrong, but the `truth` line has to be right.
 
 **Change the journal.** The headlines, Reviewer 2 and the special issues are in `PAPERS` in `js/content.js`. How a cover looks is in `js/journal.js`, and the postcard is in `js/postcard.js`. The tests draw every headline in both sizes and fail if a word leaves the page. What earns impact is in `js/meta.js`.

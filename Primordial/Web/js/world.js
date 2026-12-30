@@ -2043,7 +2043,7 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
       me = [...sprites.values()].filter((s) => s.kind === 'me' && !s.die);
     rep.gained.forEach((gn, i) => {
       const sp = sprites.get(gn.id);
-      if (sp)
+      if (sp && !unfound.has(gn.id))
         setTimeout(
           () => {
             if (tok !== eraToken) return;
@@ -2089,6 +2089,19 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     if (predator && rep.died) {
       predator.userData.lunge = 1;
     }
+  }
+
+  // Lucky cells the player still has to find: they glow, but carry no badge and no label yet.
+  let unfound = new Set();
+  function reveal() {
+    let i = 0;
+    for (const id of unfound) {
+      const sp = sprites.get(id);
+      if (!sp || sp.die || !S) continue;
+      ringAt(sp.obj.position.clone(), GCOL[CH[S.ch].need]);
+      if (i++ < 3) labelAt(sp.obj.position.clone(), CH[S.ch].need);
+    }
+    unfound.clear();
   }
 
   // ---------- picking ----------
@@ -2404,17 +2417,18 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
                 : danger
                   ? 'scared'
                   : 'ok',
-          badge: titleMode
-            ? null
-            : flat
-              ? sp.sig
-                ? 'sig'
-                : null
-              : sp.has
-                ? c.need
-                : sp.half
-                  ? 'half'
-                  : null,
+          badge:
+            titleMode || unfound.has(sp.id)
+              ? null
+              : flat
+                ? sp.sig
+                  ? 'sig'
+                  : null
+                : sp.has
+                  ? c.need
+                  : sp.half
+                    ? 'half'
+                    : null,
           lit: honor
             ? sp.id % 5 <= honor.place && honor.color // 1 to 4 cells in 5 carry the light
             : sp.has && !flat && GCOL[c.need],
@@ -2459,6 +2473,15 @@ void main(){ float y=vUv.y; vec3 col=y>horizon?mix(b,a,smoothstep(horizon,1.,y))
     speak,
     zoom,
     portrait,
+    conceal(ids) {
+      unfound = new Set(ids);
+    },
+    reveal,
+    // a ring of light around one cell
+    mark(id, color) {
+      const sp = sprites.get(id);
+      if (sp && !sp.die) ringAt(sp.obj.position.clone(), color);
+    },
     star: () => star && star.id,
     starName,
     start() {

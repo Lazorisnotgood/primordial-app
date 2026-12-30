@@ -19,6 +19,7 @@ const CORE = [
   'js/postcard.js',
   'js/chapters.js',
   'js/first.js',
+  'js/hands.js',
   'js/motion.js',
   'js/life.js',
   'js/world.js',

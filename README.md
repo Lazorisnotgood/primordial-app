@@ -49,6 +49,8 @@ That is one of the lab decisions in the game. You use what you learn to guide a 
 
 New to genes? The game opens with a short story about how a copying mistake can become a new gene, and the first two chapters guide you: each new move gets its own turn, and a hint says what your last move did and what to try next. In these two, the experiment comes after you win.
 
+Some moves you do by hand. Copy a gene piece by piece, and your copy joins the colony as a real cell. Find the letter that was copied wrong, the two closest relatives, the one cell a phage can enter, or the lucky cell that glows among the others. There is no clock, skipping is free, and you can switch the puzzles off in Settings.
+
 Every chapter starts with gossip. Murmur has heard something, Grudge has survived worse, and Pip asks the question you were about to ask. What they believe is usually wrong, so you take the **rumor** to the lab, test it on phages, and then find out what it means for the cells.
 
 > **Murmur:** Three of our cousins went inside that giant. None came out.<br>

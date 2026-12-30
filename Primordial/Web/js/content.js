@@ -1679,6 +1679,7 @@ const TROPHIES = {
   notes: ['Full notebook', 'Log all 8 phage discoveries and all 6 field notes'],
   curious: ['Microscope', 'Inspect 10 cells'],
   observer: ['Sharp eye', 'Study every label in 3 figures'],
+  hands: ['Steady hands', 'Solve 15 puzzles'],
 };
 // The words of the journal. Titles are put together in journal.js.
 const PAPERS = {
