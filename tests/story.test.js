@@ -164,7 +164,7 @@ test('pictures are saved for offline play a few at a time, in order', async () =
     order = [];
   let now = 0,
     most = 0;
-  const files = vm.runInNewContext(read('sw.js') + ';FILES', {
+  const files = vm.runInNewContext(read('sw.js') + ';BASICS', {
     self: { addEventListener: (k, f) => (on[k] = f) },
     caches: {
       open: async () => ({
@@ -180,7 +180,7 @@ test('pictures are saved for offline play a few at a time, in order', async () =
     setTimeout,
   });
   await new Promise((waitUntil) =>
-    on.message({ data: 'fill', waitUntil: (p) => p.then(waitUntil) }),
+    on.message({ data: 'basics', waitUntil: (p) => p.then(waitUntil) }),
   );
   assert.deepEqual(order, [...files]);
   assert.ok(most <= 6, most + ' downloads at once');

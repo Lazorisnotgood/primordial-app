@@ -1834,6 +1834,38 @@ h3,
   border-color: var(--teal);
   background: #eaf7f1;
 }
+#keep {
+  position: relative;
+  outline: none;
+}
+#keep[hidden] {
+  display: none;
+}
+#keep button {
+  flex: none;
+  min-width: 112px;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 2px solid var(--teal);
+  border-radius: 13px;
+  background: #eaf7f1;
+  font-weight: 700;
+}
+#keep button[hidden] {
+  display: none;
+}
+/* the download, as a line that fills up */
+#keep.busy::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  height: 5px;
+  width: var(--got, 0%);
+  min-width: 5px;
+  border-radius: 3px;
+  background: var(--teal);
+}
 .dna {
   display: flex;
   justify-content: center;
