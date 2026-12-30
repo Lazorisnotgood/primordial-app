@@ -2888,13 +2888,13 @@
     seen('guide');
     show(
       `<h2>Field guide</h2><div class="tabs" role="tablist">${Object.entries(TABS)
-          .map(
+        .map(
           ([k, [n]]) =>
             `<button role="tab" data-tab="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${n}</button>`,
-          )
-          .join('')}</div><div role="tabpanel">${TABS[tab][1]()}</div>`,
-        { wide: true, close: back || (() => {}) },
-      );
+        )
+        .join('')}</div><div role="tabpanel">${TABS[tab][1]()}</div>`,
+      { wide: true, close: back || (() => {}) },
+    );
     wireTabs((t) => guide(t, back));
   }
   const discovery = (c) =>
