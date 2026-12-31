@@ -2921,6 +2921,23 @@
       })
       .join('') ||
     entry('lock', null, 'Not discovered yet', `Chapter ${CH.indexOf(c) + 1}: ${CASE[c.key].era}.`);
+  function notebookText() {
+    const parts = [];
+    CH.forEach((c, i) => {
+      for (const n of logged(c.key)) {
+        const { name, found, src } = caseOf(c.key, n);
+        parts.push(`Chapter ${i + 1} - ${c.title}\n${name}\n${found}\nSource: ${src}`);
+      }
+    });
+    const notes = Object.entries(NOTES)
+      .filter(([k]) => D.lab.notes[k])
+      .map(([, [name, text]]) => `${name}\n${text}`);
+    if (notes.length) parts.push('Field notes', ...notes);
+    if (!parts.length) return '';
+    return ['Primordial lab notebook', ...parts]
+      .join('\n\n')
+      .replace(/\[(\w+)\]/g, (_, key) => GENES[key]?.name || key);
+  }
   // ---------- researcher credentials: badges, notebook, awards ----------
   const PAGES = {
     place: [
@@ -2954,7 +2971,7 @@
     book: [
       'Notebook',
       () =>
-        `<p class="sub">${CH.filter((c) => D.lab.found[c.key]).length} of ${CH.length} phage discoveries, ${Object.keys(NOTES).filter((k) => D.lab.notes[k]).length} of ${Object.keys(NOTES).length} field notes</p><h3>Phage discoveries</h3>${CH.map(discovery).join('')}<h3 class="gap">Field notes</h3><p class="sub">Dr. Phage-Bot logs these when they really happen in your simulation.</p>${Object.entries(
+        `<p class="sub">${CH.filter((c) => D.lab.found[c.key]).length} of ${CH.length} phage discoveries, ${Object.keys(NOTES).filter((k) => D.lab.notes[k]).length} of ${Object.keys(NOTES).length} field notes</p>${notebookText() ? '<button class="quiet" id="copyBook">Copy as text</button>' : ''}<h3>Phage discoveries</h3>${CH.map(discovery).join('')}<h3 class="gap">Field notes</h3><p class="sub">Dr. Phage-Bot logs these when they really happen in your simulation.</p>${Object.entries(
           NOTES,
         )
           .map(([k, [a, b]]) =>
@@ -2978,6 +2995,7 @@
       { wide: true, close: back || (() => {}) },
     );
     if (tab === 'papers') wirePapers();
+    if (tab === 'book' && $('copyBook')) $('copyBook').onclick = () => copy(notebookText());
     wireTabs((t) => profile(t, back));
   }
   // ---------- Primordial Science, the journal ----------
