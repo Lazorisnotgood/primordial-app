@@ -4,7 +4,11 @@ const http = require('node:http'),
   path = require('node:path');
 const root = path.join(__dirname, '../Primordial/Web'),
   docs = path.join(__dirname, '../docs'),
-  port = Number(process.env.PORT) || 8000;
+  port = Number(process.env.PORT || 8000);
+if (!Number.isInteger(port) || port < 0 || port > 65535) {
+  console.error('PORT must be an integer between 0 and 65535.');
+  process.exit(1);
+}
 const pages = new Set(['/support.html', '/privacy.html', '/404.html']);
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -44,4 +48,6 @@ server.on('error', (err) => {
   );
   process.exit(1);
 });
-server.listen(port, 'localhost', () => console.log(`Primordial: http://localhost:${port}`));
+server.listen(port, 'localhost', () =>
+  console.log(`Primordial: http://localhost:${server.address().port}`),
+);
