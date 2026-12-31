@@ -96,8 +96,23 @@ function rate(i, bot, N = 1500, opt) {
   return { win: w / N, stars: st.map((x) => x / N) };
 }
 module.exports = { BOTS, play, rate };
-// node tests/bots.js [era key] [difficulty]; run eras in parallel, for example:
-//   for e in soup swap nitro oxygen merger together land today; do node tests/bots.js $e & done; wait
+// Run one process per chapter, sharing the available cores. Keep the report in chapter order.
+async function balanceAll(diff) {
+  const { availableParallelism } = require('node:os');
+  const execFile = require('node:util').promisify(require('node:child_process').execFile);
+  const chapters = CH.entries();
+  const lines = [];
+  async function worker() {
+    for (const [i, chapter] of chapters) {
+      const { stdout } = await execFile(process.execPath, [__filename, chapter.key, diff]);
+      lines[i] = stdout;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CH.length, availableParallelism()) }, worker));
+  process.stdout.write(lines.join(''));
+}
+
+// node tests/bots.js [era key] [difficulty] runs a single chapter when given its key.
 // PERKS=1 plays with every boost from the field guide.
 if (require.main === module) {
   const p = (x) => (x * 100).toFixed(0).padStart(4) + '%',
@@ -114,8 +129,14 @@ if (require.main === module) {
       CH.map((c) => c.key),
     );
   check('difficulty', diff, Object.keys(E.DIFF));
-  CH.forEach((c, i) => {
-    if (era && era !== c.key) return;
+  if (!era) {
+    balanceAll(diff).catch((error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+  } else {
+    const i = CH.findIndex((c) => c.key === era);
+    const c = CH[i];
     const perks = process.env.PERKS ? Object.keys(E.PERKS) : [];
     const x = rate(i, 'expert', 120, { diff, perks });
     const o = Object.keys(BOTS)
@@ -129,5 +150,5 @@ if (require.main === module) {
       ' expert stars',
       x.stars.slice(1).map(p).join(''),
     );
-  });
+  }
 }
