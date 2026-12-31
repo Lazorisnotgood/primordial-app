@@ -1,2 +1,5 @@
+# Keep text files on LF because the recording tests check exact line endings.
+* text=auto eol=lf
+
 # made by music/render.py: sound, wrapped in a script
 Primordial/Web/assets/music/*.js linguist-generated -diff
