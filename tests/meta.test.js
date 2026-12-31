@@ -70,6 +70,17 @@ test('one full story makes a Principal Investigator, and becoming a Laureate tak
   assert.ok(story([...traits.slice(3), 'careful']) > last);
 });
 
+test('time until the next daily follows local midnight, including the last day of a month', () => {
+  const left = (hour, minute, second = 0) =>
+    M.untilDaily(new Date(2026, 0, 31, hour, minute, second));
+  assert.deepEqual(left(12, 0), [12, 'hour']);
+  assert.deepEqual(left(23, 0), [1, 'hour']);
+  assert.deepEqual(left(23, 30), [30, 'minute']);
+  assert.deepEqual(left(23, 59), [1, 'minute']);
+  assert.deepEqual(left(23, 59, 59), [1, 'minute']);
+  assert.deepEqual(M.untilDaily(new Date(2026, 1, 1, 0, 0)), [24, 'hour']);
+});
+
 test('the daily: one streak a day, up to three fragments, and issues open at their totals', () => {
   const D = save();
   assert.equal(M.dayBefore('2027-01-01'), '2026-12-31');

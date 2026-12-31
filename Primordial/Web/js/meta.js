@@ -72,6 +72,13 @@
   }
 
   // ---------- the daily ----------
+  function untilDaily(now) {
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const minutes = (midnight - now) / 60000;
+    return minutes < 60 ? [Math.ceil(minutes), 'minute'] : [Math.round(minutes / 60), 'hour'];
+  }
+
   const dayBefore = (s) => {
     const [y, m, d] = s.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
@@ -152,6 +159,7 @@
     next,
     streak,
     daily,
+    untilDaily,
     dayBefore,
     forecast,
   };
