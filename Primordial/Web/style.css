@@ -4075,3 +4075,23 @@ kbd {
     padding: 2px;
   }
 }
+.keyhint {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  #hands [data-h]:has(.keyhint) {
+    position: relative;
+    padding-top: 17px;
+  }
+  .keyhint {
+    display: block;
+    position: absolute;
+    top: 2px;
+    left: 6px;
+    border-radius: 5px;
+    padding: 1px 4px;
+    color: #fff;
+    background: var(--navy);
+    font: 800 12px/1 var(--game);
+  }
+}
