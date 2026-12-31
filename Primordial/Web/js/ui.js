@@ -3498,11 +3498,14 @@
       (b) =>
         (b.onclick = () => {
           SND.sfx('tap');
-          mode = { type: 'practice', traits: [], ribbon: [], diff: D.set.diff };
-          losses = 0;
-          begin(+b.dataset.e);
+          practice(+b.dataset.e);
         }),
     );
+  }
+  function practice(i) {
+    mode = { type: 'practice', traits: [], ribbon: [], diff: D.set.diff };
+    losses = 0;
+    begin(i);
   }
   // One piece of the ring around the main button for every chapter of the story.
   const ring = (done) =>
@@ -3669,7 +3672,13 @@
     W.init($('cv'), inspect);
     title();
     W.start();
-    if (!inApp && new URLSearchParams(location.search).has('daily')) dailyIntro();
+    if (!inApp) {
+      const params = new URLSearchParams(location.search);
+      const chapter = params.get('chapter');
+      if (params.has('daily')) dailyIntro();
+      else if (/^[1-9]\d*$/.test(chapter) && Number(chapter) <= CH.length)
+        practice(Number(chapter) - 1);
+    }
   }
   // Home-screen install and offline play on the web version
   if (!inApp && location.protocol === 'https:' && 'serviceWorker' in navigator)
