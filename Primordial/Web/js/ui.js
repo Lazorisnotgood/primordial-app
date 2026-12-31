@@ -191,9 +191,20 @@
     return `<div class="nextup"><b>${part >= 0.8 ? 'Almost there: ' : 'Next: '}${n.kind === 'rank' ? n.name : `special issue ${n.n + 1}`}</b><i role="img" aria-label="${say}"><u style="width:${Math.round(part * 100)}%"></u></i><small aria-hidden="true">${say}</small></div>`;
   }
   const perks = () => D.genes.filter((g) => ENG.PERKS[g]);
-  function fullBook() {
-    if (CH.every((c) => D.lab.found[c.key]) && Object.keys(NOTES).every((k) => D.lab.notes[k]))
-      award('notes');
+  const progress = {
+    hands: () => [Object.values(D.hands).reduce((a, n) => a + n, 0), TROPHY_GOALS.hands],
+    curious: () => [D.looked, TROPHY_GOALS.curious],
+    observer: () => [Object.keys(D.lab.figs).length, TROPHY_GOALS.observer],
+    notes: () => [
+      CH.filter((c) => D.lab.found[c.key]).length +
+        Object.keys(NOTES).filter((k) => D.lab.notes[k]).length,
+      CH.length + Object.keys(NOTES).length,
+    ],
+    allstars: () => [CH.filter((c) => D.best[c.key]?.stars === 3).length, CH.length],
+  };
+  function checkAward(k) {
+    const [have, need] = progress[k]();
+    if (have >= need) award(k);
   }
   function logFound(k, n) {
     D.lab.cs[k] = { ...D.lab.cs[k], [n]: 1 };
@@ -202,7 +213,7 @@
     save();
     if (first) {
       news('guide');
-      fullBook();
+      checkAward('notes');
       checkRank();
     }
   }
@@ -224,7 +235,7 @@
     D.lab.notes[k] = 1;
     news('creds');
     toast(iconSVG('book', 24, '#ffcf5a'), 'Field note logged', NOTES[k][0]);
-    fullBook();
+    checkAward('notes');
   }
 
   // ---------- cards ----------
@@ -1148,7 +1159,7 @@
     if (scope.seen.size === n + 1 && !D.lab.figs[scope.k]) {
       D.lab.figs[scope.k] = 1;
       save();
-      if (Object.keys(D.lab.figs).length >= 3) award('observer');
+      checkAward('observer');
     }
   }
   function closeScope() {
@@ -1468,7 +1479,7 @@
       'won',
     );
     $('hskip').textContent = 'Go on';
-    if (Object.values(D.hands).reduce((a, n) => a + n, 0) >= 15) award('hands');
+    checkAward('hands');
     save();
     SND.sfx('chime');
     haptic('success');
@@ -2275,7 +2286,7 @@
     renderTL();
     if (c.key === 'swap') award('luca');
     if (r.stars === 3) award('stars3');
-    if (CH.every((x) => (D.best[x.key] || {}).stars === 3)) award('allstars');
+    checkAward('allstars');
     if (S.diff === 'hard') award('hard');
     if (low <= 2) award('brink');
     if (c.shareGene && !S.stats.acts.share) award('noshare');
@@ -2695,7 +2706,7 @@
     if (!x) return hideInspect();
     SND.sfx('tap');
     D.looked++;
-    if (D.looked >= 10) award('curious');
+    checkAward('curious');
     if (D.looked % 5 === 0) save();
     const by = {
       mistake: 'copying mistake',
@@ -3259,7 +3270,11 @@
     return `<p class="sub">${n} of ${Object.keys(TROPHIES).length} earned</p>${Object.entries(
       TROPHIES,
     )
-      .map(([k, [a, b]]) => entry(D.ach[k] ? 'trophy' : 'lock', D.ach[k] ? '#c98a10' : null, a, b))
+      .map(([k, [a, b]]) => {
+        if (D.ach[k]) return entry('trophy', '#c98a10', a, b);
+        const count = progress[k] ? ` (${progress[k]().join(' of ')})` : '';
+        return entry('lock', null, a, b + count);
+      })
       .join('')}`;
   }
   // ---------- how to join in ----------

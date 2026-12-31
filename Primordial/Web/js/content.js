@@ -1663,6 +1663,7 @@ const SOURCES = [
   'Phage papers and DOIs were found through PubMed.',
   'The music is played with recordings of real instruments: VSCO 2 Community Edition by Versilian Studios, Salamander Grand Piano by Alexander Holm (CC BY 3.0), and the choir of MuseScore_General by S. Christian Collins and Frank Wen.',
 ];
+const TROPHY_GOALS = { curious: 10, observer: 3, hands: 15 };
 const TROPHIES = {
   first: ['First spark', 'Get a new gene from a copying mistake'],
   luca: ["Everyone's ancestor", 'Win The Great Swap'],
@@ -1677,9 +1678,9 @@ const TROPHIES = {
   daily: ['Daily dose', 'Finish a daily challenge'],
   plan: ['Evolution on your side', "Find a treatment that resistance can't beat"],
   notes: ['Full notebook', 'Log all 8 phage discoveries and all 6 field notes'],
-  curious: ['Microscope', 'Inspect 10 cells'],
-  observer: ['Sharp eye', 'Study every label in 3 figures'],
-  hands: ['Steady hands', 'Solve 15 puzzles'],
+  curious: ['Microscope', `Inspect ${TROPHY_GOALS.curious} cells`],
+  observer: ['Sharp eye', `Study every label in ${TROPHY_GOALS.observer} figures`],
+  hands: ['Steady hands', `Solve ${TROPHY_GOALS.hands} puzzles`],
 };
 // The words of the journal. Titles are put together in journal.js.
 const PAPERS = {
