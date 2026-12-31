@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const { CH, GENES, TRAITS, DIFF, COST, EVENTS } = ENG;
+  const startTitle = document.title;
   const LEVELS = ['easy', 'normal', 'hard']; // to choose from. DIFF.first is only for the first game
   const inApp = !!(
     window.webkit &&
@@ -1746,6 +1747,7 @@
     ci = i;
     low = 99;
     const daily = mode.type === 'daily';
+    document.title = `${CH[i].title} | ${daily ? 'Daily challenge | ' : ''}Primordial`;
     const seed = daily ? mode.plan.seed + i * 1013 : (Math.random() * 4294967296) >>> 0;
     const lab =
       !daily && mode.lab && mode.lab.ch === i && mode.lab.ok != null ? { ok: mode.lab.ok } : null;
@@ -3506,6 +3508,7 @@
   const ring = (done) =>
     `<svg class="ring" viewBox="0 0 284 88" aria-hidden="true">${CH.map((_, i) => `<rect class="${i < done ? 'done' : i === done ? 'now' : ''}" x="3" y="3" width="278" height="82" rx="41" pathLength="800" stroke-dasharray="84 716" stroke-dashoffset="${-i * 100 - 8}"/>`).join('')}</svg>`;
   function title() {
+    document.title = startTitle;
     timers++;
     closeHand();
     busy = false;
