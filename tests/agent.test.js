@@ -360,6 +360,16 @@ test('relative documentation links exist', () => {
   }
 });
 
+test('each help page has one main landmark containing its only top-level heading', () => {
+  const docs = path.join(__dirname, '../docs');
+  for (const page of fs.readdirSync(docs).filter((name) => name.endsWith('.html'))) {
+    const html = fs.readFileSync(path.join(docs, page), 'utf8');
+    assert.equal(html.match(/<main\b/gi)?.length, 1, page);
+    assert.equal(html.match(/<h1\b/gi)?.length, 1, page);
+    assert.match(html, /<main\b[^>]*>[\s\S]*<h1\b[\s\S]*<\/main>/i, page);
+  }
+});
+
 test('local links on published help pages exist', () => {
   const docs = path.join(__dirname, '../docs');
   const site = new URL('https://kroy3.github.io/primordial-app/');
