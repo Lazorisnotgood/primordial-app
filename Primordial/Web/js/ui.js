@@ -2570,10 +2570,10 @@
   }
   function dailyEnd() {
     const won = mode.ribbon.length === 3,
-      old = D.daily && D.daily.date === mode.date ? D.daily.score : 0,
-      best = mode.score > old;
+      old = D.daily && D.daily.date === mode.date ? D.daily.score : 0;
     if (!won) mode.score += ENG.result(S).score;
-    if (mode.score > old) D.daily = { date: mode.date, score: mode.score };
+    const best = mode.score > old;
+    if (best) D.daily = { date: mode.date, score: mode.score };
     const earned = META.daily(D, mode.date, mode.ribbon.length);
     earned.opened.forEach(openIssue);
     save();
