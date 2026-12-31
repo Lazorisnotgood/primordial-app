@@ -2652,11 +2652,17 @@
       s = S.stats;
     show(
       `<h2>How your gene is spreading</h2><p class="sub">${T(`When the share of ${who} with [${c.need}] changes, you are watching evolution happen.`)}</p><div class="legend"><span><i style="background:#4a545b"></i>All ${who}</span><span><i style="background:#2a78d6"></i>${who[0].toUpperCase() + who.slice(1)} with the ${GENES[c.need].name}</span></div><div class="chart" id="chart"></div>
-  <details><summary>Show as a table</summary><table><tr><th>Turn</th><th>All</th><th>With gene</th><th>Share</th></tr>${h.map((p) => `<tr><td>${p.gen}</td><td>${p[A]}</td><td>${p[B]}</td><td>${p[A] ? Math.round((p[B] / p[A]) * 100) : 0}%</td></tr>`).join('')}</table></details>
+  <details><summary>Show as a table</summary><button class="ba" id="copyChart">Copy table for a spreadsheet</button><table id="chartTable"><tr><th>Turn</th><th>All</th><th>With gene</th><th>Share</th></tr>${h.map((p) => `<tr><td>${p.gen}</td><td>${p[A]}</td><td>${p[B]}</td><td>${p[A] ? Math.round((p[B] / p[A]) * 100) : 0}%</td></tr>`).join('')}</table></details>
   <div class="fact"><h3>So far this chapter</h3>${plural(s.born, 'copy', 'copies')} made, ${s.broke} came out broken, ${plural(s.gained, 'lucky mistake')}, ${plural(s.got, 'gene')} shared. Nature took ${s.died}, viruses took ${s.virus}.</div>${mode.traits && mode.traits.length ? `<div class="fact"><h3>Your branch</h3>${mode.traits.map((t) => `<b>${TRAITS[t].name}:</b> ${chap(TRAITS[t].up)}. ${chap(TRAITS[t].down)}.`).join('<br>')}</div>` : ''}`,
       { wide: true, close: back || (() => {}) },
     );
     drawChart($('chart'), h, A, B, c, who);
+    on('copyChart', () => {
+      const rows = Array.from($('chartTable').rows, (row) =>
+        Array.from(row.cells, (cell) => cell.textContent).join('\t'),
+      );
+      copy(rows.join('\n'));
+    });
   }
   function drawChart(el, h, A, B, c, who) {
     const w = Math.max(260, el.clientWidth),
