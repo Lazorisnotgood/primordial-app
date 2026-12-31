@@ -3443,13 +3443,18 @@
   function pauseMenu() {
     if (!S || mode.type === 'title' || busy || S.over || S.eventKey) return;
     const again = () => pauseMenu();
+    const chapterLink = mode.type === 'daily' ? '' : link(`?chapter=${ci + 1}`).trim();
+    const share = chapterLink
+      ? '<button class="choice" id="m7"><b>Copy chapter link</b><span>Open this chapter in practice mode</span></button>'
+      : '';
     show(
-      `<h2>${CH[ci].title}</h2><p class="sub">${mode.type === 'daily' ? 'Daily challenge' : DIFF[S.diff].name}, turn ${S.gen} of ${CH[ci].gens}</p><div class="choices"><button class="choice" id="m1"><b>Field guide</b><span>How to play, chapters, genes and sources</span></button><button class="choice" id="m6"><b>Researcher credentials</b><span>Badges, notebook and awards</span></button><button class="choice" id="m2"><b>Settings</b><span>Sound, calm mode, difficulty</span></button>${mode.type === 'daily' ? '' : '<button class="choice" id="m3"><b>Restart this chapter</b><span>Your stars, ranks and notebook are safe</span></button>'}${fsOk ? `<button class="choice" id="m5"><b>${document.fullscreenElement || document.webkitFullscreenElement ? 'Leave full screen' : 'Full screen'}</b></button>` : ''}<button class="choice" id="m4"><b>Quit to title</b><span>${mode.type === 'story' ? 'You can continue from the start of this chapter' : 'This attempt will not be saved'}</span></button></div>`,
+      `<h2>${CH[ci].title}</h2><p class="sub">${mode.type === 'daily' ? 'Daily challenge' : DIFF[S.diff].name}, turn ${S.gen} of ${CH[ci].gens}</p><div class="choices"><button class="choice" id="m1"><b>Field guide</b><span>How to play, chapters, genes and sources</span></button><button class="choice" id="m6"><b>Researcher credentials</b><span>Badges, notebook and awards</span></button><button class="choice" id="m2"><b>Settings</b><span>Sound, calm mode, difficulty</span></button>${share}${mode.type === 'daily' ? '' : '<button class="choice" id="m3"><b>Restart this chapter</b><span>Your stars, ranks and notebook are safe</span></button>'}${fsOk ? `<button class="choice" id="m5"><b>${document.fullscreenElement || document.webkitFullscreenElement ? 'Leave full screen' : 'Full screen'}</b></button>` : ''}<button class="choice" id="m4"><b>Quit to title</b><span>${mode.type === 'story' ? 'You can continue from the start of this chapter' : 'This attempt will not be saved'}</span></button></div>`,
       { close() {} },
     );
     on('m1', () => guide('play', again));
     on('m2', () => settings(again));
     on('m6', () => profile('ranks', again));
+    on('m7', () => copy(chapterLink));
     on('m3', () => {
       startEra(ci);
       hide();
