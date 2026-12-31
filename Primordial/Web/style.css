@@ -3009,6 +3009,44 @@ kbd {
   background-clip: text;
   -webkit-background-clip: text;
 }
+@media (forced-colors: active) {
+  #title header {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+  }
+  #title .logo,
+  #title .tag {
+    color: CanvasText;
+    text-shadow: none;
+  }
+  .logo::after {
+    content: none;
+  }
+  .seg button.sel,
+  .tabs button[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    text-decoration: underline;
+  }
+  .energy i {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .energy i.on {
+    background: CanvasText;
+  }
+  .card .x {
+    border: 2px solid ButtonText;
+  }
+  .card .x path {
+    stroke: ButtonText;
+  }
+}
 .opening small {
   display: inline-block;
   margin-bottom: 8px;
