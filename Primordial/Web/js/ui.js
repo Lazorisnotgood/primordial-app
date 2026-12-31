@@ -69,10 +69,19 @@
   } catch (e) {}
   JOURNAL.clean(D);
   META.clean(ENG, D);
+  let warnedAboutSaving = false;
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(D));
-    } catch (e) {}
+    } catch (e) {
+      if (warnedAboutSaving) return;
+      warnedAboutSaving = true;
+      toast(
+        iconSVG('lock', 24, '#ffcf5a'),
+        "Can't save",
+        "You'll lose your new progress when you close this page.",
+      );
+    }
   };
 
   // a rank earned before this version, or before the journal, is simply there
