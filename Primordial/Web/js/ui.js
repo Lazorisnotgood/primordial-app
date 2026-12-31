@@ -721,6 +721,7 @@
     SND.sfx('tap');
     pauseMenu();
   };
+  const keyHint = (n) => `<span class="keyhint" aria-hidden="true">${n}</span>`;
   const ACTS = [
     ['grow', 'Grow'],
     ['share', 'Share'],
@@ -729,7 +730,7 @@
   ];
   $('acts').innerHTML = ACTS.map(
     ([k, n], i) =>
-      `<button class="act ${k}" data-a="${k}" aria-keyshortcuts="${i + 1}"><span class="cost">${COST[k] < 0 ? '+1' : COST[k]}${iconSVG('atp', 11, '#ffcf5a')}</span>${iconSVG(k, 28, '#fff')}<b>${n}</b><small></small></button>`,
+      `<button class="act ${k}" data-a="${k}" aria-keyshortcuts="${i + 1}">${keyHint(i + 1)}<span class="cost">${COST[k] < 0 ? '+1' : COST[k]}${iconSVG('atp', 11, '#ffcf5a')}</span>${iconSVG(k, 28, '#fff')}<b>${n}</b><small></small></button>`,
   ).join('');
   document.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => play(b.dataset.a)));
   $('strip').onclick = () => {
@@ -1364,6 +1365,13 @@
     hideInspect();
     $('hands').innerHTML =
       `<header>${iconSVG('bulb', 20, '#ffcf5a')}<p id="hq" role="status">${handSay('ask')}</p><button id="hskip">Skip</button></header>${handBody(q)}`;
+    $('hands')
+      .querySelectorAll('[data-h]')
+      .forEach((b, i) => {
+        const key = String(i + 1);
+        b.setAttribute('aria-keyshortcuts', q.gaps ? `${key} ${b.dataset.h}` : key);
+        if (!q.gaps) b.insertAdjacentHTML('beforeend', keyHint(key));
+      });
     $('hands').className = 'h-' + kind;
     document.body.classList.add('handson');
     $('hskip').onclick = skipHand;
@@ -2791,7 +2799,7 @@
    ]
      .map(([i, c, n, d]) => entry(i, c, n, d))
      .join('')}
-   <div class="fact"><h3>Good to know</h3>Broken cells can't use their genes, so they never count toward the goal. Share mends some of them.<br>Next turn shows the risk for cells <b>without</b> the gene. Cells with it are safe from nature, but not from viruses or bad luck.<br>Once a few cells have the gene, Grow is usually the fastest way to spread it.<br>Drag to look around, pinch or scroll to zoom, tap a cell to inspect it.</div>${inApp ? '' : '<p class="sub">Keyboard: <kbd>1</kbd> to <kbd>4</kbd> act, <kbd>M</kbd> sound, <kbd>R</kbd> report, <kbd>G</kbd> guide, <kbd>P</kbd> Phage-Bot, <kbd>Esc</kbd> menu.</p>'}`,
+   <div class="fact"><h3>Good to know</h3>Broken cells can't use their genes, so they never count toward the goal. Share mends some of them.<br>Next turn shows the risk for cells <b>without</b> the gene. Cells with it are safe from nature, but not from viruses or bad luck.<br>Once a few cells have the gene, Grow is usually the fastest way to spread it.<br>Drag to look around, pinch or scroll to zoom, tap a cell to inspect it.</div>${inApp ? '' : '<p class="sub">Keyboard: <kbd>1</kbd> to <kbd>4</kbd> act, <kbd>M</kbd> sound, <kbd>R</kbd> report, <kbd>G</kbd> guide, <kbd>P</kbd> Phage-Bot, <kbd>Esc</kbd> menu. In puzzles, press <kbd>1</kbd> to <kbd>9</kbd> or the letter on a piece. <kbd>Esc</kbd> skips the puzzle.</p>'}`,
     ],
     phages: [
       'Phages',
@@ -3668,8 +3676,9 @@
       const keys = [...document.querySelectorAll('#hands [data-h]')];
       if (k === 'escape') skipHand();
       else if (!hand.won && !e.repeat) {
-        const b =
-          keys.find((q) => q.dataset.h.toLowerCase() === k) || (/^[1-9]$/.test(k) && keys[k - 1]);
+        const b = /^[1-9]$/.test(k)
+          ? keys[k - 1]
+          : keys.find((q) => q.dataset.h.toLowerCase() === k);
         if (b) tryHand(b);
       }
       return;
